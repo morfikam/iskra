@@ -810,6 +810,9 @@ static EXTENSIONS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 fn browser_args(settings: &Settings) -> String {
     // По умолчанию wry выключает SmartScreen, поэтому список задаём сами.
     let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI");
+    // Иначе во весь экран видео рисуется отдельным слоем видеокарты поверх страницы,
+    // и кнопки плеера под ним не видно. Декодирует видео по-прежнему видеокарта.
+    args.push_str(" --disable-direct-composition-video-overlays");
     if settings.mode != "max" {
         // Вкладки одного сайта живут в общем процессе. Разные сайты по-прежнему изолированы.
         args.push_str(" --process-per-site");

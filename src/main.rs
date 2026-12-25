@@ -958,7 +958,8 @@ fn add_named(rows: &mut Vec<(String, Load)>, name: &str, load: Load, share: f64)
 }
 
 /// Заполняет видимую форму входа. Отправить её пользователь должен сам.
-const FILL_LOGIN: &str = r#"(([host, user, password]) => {
+/// Без его нажатия (`auto`) заполняет только пустые поля и не трогает курсор.
+const FILL_LOGIN: &str = r#"(([host, user, password, auto]) => {
     if (location.hostname !== host) return;
     const seen = (e) => e.offsetWidth > 0 && e.offsetHeight > 0 && !e.disabled && !e.readOnly;
     const all = [...document.querySelectorAll('input')].filter(seen);
@@ -971,8 +972,9 @@ const FILL_LOGIN: &str = r#"(([host, user, password]) => {
     const hint = (e) => /user|login|e-?mail|phone|account|identifier/i.test(e.name + ' ' + e.id + ' ' + e.autocomplete + ' ' + e.type);
     const before = secret && names.filter((e) => e.compareDocumentPosition(secret) & 4 && e.form === secret.form).pop();
     const name = before || names.find(hint);
-    if (name) put(name, user);
-    if (secret) { put(secret, password); secret.focus(); } else if (name) name.focus();
+    if (auto && ((secret && secret.value) || (name && name.value && name.value.toLowerCase() !== user.toLowerCase()))) return;
+    if (name && !(auto && name.value)) put(name, user);
+    if (secret) { put(secret, password); if (!auto) secret.focus(); } else if (name && !auto) name.focus();
 })(__DATA__)"#;
 
 /// Пауза или продолжение, см. inject.js.
@@ -1371,15 +1373,9 @@ impl App {
         if matches!(self.fresh.state, "checking" | "loading" | "ready") {
             return;
         }
-        let Some(repository) = update::repository(&self.store.data.settings.update_from) else {
-            if asked {
-                self.notice("Проект нужно вписать так: ник/iskra");
-            }
-            return;
-        };
         self.fresh.state = "checking";
         let (dir, proxy) = (self.place.root.join("update"), self.proxy.clone());
-        std::thread::spawn(move || drop(proxy.send_event(Msg::Update(update::check(&dir, &repository), asked))));
+        std::thread::spawn(move || drop(proxy.send_event(Msg::Update(update::check(&dir), asked))));
         self.sync();
     }
 
@@ -1542,7 +1538,8 @@ impl App {
             .with_back_forward_navigation_gestures(true)
             .with_initialization_script_for_main_only(
                 include_str!("inject.js")
-                    .replace("__PARTS__", concat!(include_str!("youtube.js"), "\n", include_str!("hide.js")))
+                    .replace("__PARTS__", concat!(include_str!("youtube.js"), "\n", include_str!("hide.js"), "\n", include_str!("login.js")))
+                    .replace("__FILL__", if id != AI && self.store.data.settings.fill_passwords { "true" } else { "false" })
                     .replace("__ADS__", &ads)
                     .replace("__TOKEN__", &token)
                     .replace("__LIGHT_VIDEO__", if self.store.data.settings.mode == "max" { "false" } else { "true" }),
@@ -2639,6 +2636,14 @@ impl App {
                         let kind = self.pick.take().unwrap().1;
                         self.ask_about(&kind, text);
                     }
+                } else if let Some(typed) = what.strip_prefix("login=") {
+                    // Адрес берём свой, а не со слов страницы.
+                    if id == self.active && self.panel.is_none() && self.store.data.settings.fill_passwords {
+                        let best = self.current().and_then(|t| self.vault.best(&t.url, typed));
+                        if let Some(login) = best {
+                            self.fill(login, true);
+                        }
+                    }
                 } else if what == "focus" {
                     self.focus_pane(id);
                 } else if what == "used" {
@@ -2927,14 +2932,17 @@ impl App {
         }
     }
 
-    /// Подставляет логин в открытую страницу. Вызывается только по нажатию пользователя.
-    fn fill(&mut self, id: usize) {
+    /// Подставляет логин в открытую страницу: по нажатию или сама, если на ней форма входа.
+    fn fill(&mut self, id: usize, auto: bool) {
         let Some(tab) = self.current() else { return };
         let Some((user, password)) = self.vault.secret(id, &tab.url) else {
-            return self.notice("Этот пароль от другого сайта");
+            if !auto {
+                self.notice("Этот пароль от другого сайта");
+            }
+            return;
         };
         let host = url::Url::parse(&tab.url).ok().and_then(|u| u.host_str().map(String::from));
-        if let (Some(view), Ok(data)) = (&tab.view, serde_json::to_string(&(host, user, password))) {
+        if let (Some(view), Ok(data)) = (&tab.view, serde_json::to_string(&(host, user, password, auto))) {
             let _ = view.evaluate_script(&FILL_LOGIN.replace("__DATA__", &data));
         }
     }
@@ -3068,10 +3076,6 @@ impl App {
                 }
                 let old = std::mem::replace(&mut self.store.data.settings, settings);
                 self.store.save();
-                if old.update_from != self.store.data.settings.update_from {
-                    self.fresh = Fresh::default();
-                    self.check_update(true);
-                }
                 let new = &self.store.data.settings;
                 let light = |m: &str| matches!(m, "memory" | "game");
                 if light(&old.mode) != light(&new.mode) {
@@ -3268,7 +3272,7 @@ impl App {
             UiCommand::Logins => {
                 let Some(tab) = self.current() else { return };
                 match self.vault.matching(&tab.url)[..] {
-                    [only] => self.fill(only),
+                    [only] => self.fill(only, false),
                     _ => self.set_panel(Some("logins".into())),
                 }
             }
@@ -3284,7 +3288,9 @@ impl App {
             }
             UiCommand::FillLogin { id } => {
                 self.set_panel(None);
-                self.fill(id);
+                self.fill(id, false);
+                self.vault.prefer(id);
+                self.stale_logins = true;
             }
             UiCommand::RemoveLogin { id } => {
                 self.vault.remove(id);

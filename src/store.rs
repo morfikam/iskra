@@ -87,8 +87,8 @@ pub struct Settings {
     pub bar: Vec<String>,
     /// Искать новые версии самостоятельно.
     pub auto_update: bool,
-    /// Откуда брать обновления: `ник/проект` на GitHub.
-    pub update_from: String,
+    /// Подставлять перенесённые пароли без нажатия на ключик.
+    pub fill_passwords: bool,
     /// Обычная рамка Windows вместо своей.
     pub system_frame: bool,
 }
@@ -127,7 +127,7 @@ impl Default for Settings {
             island: true,
             bar: ["star", "history", "downloads", "mixer", "split", "ai"].map(String::from).into(),
             auto_update: true,
-            update_from: String::new(),
+            fill_passwords: true,
             system_frame: false,
         }
     }

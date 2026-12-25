@@ -11,10 +11,10 @@ use std::{
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-/// Откуда берутся обновления, если в настройках не вписано другое.
+/// Откуда берутся обновления.
 const HOME: &str = "morfikam/iskra";
 /// Что заменяем. Остальное из архива (исходники) для работы не нужно.
-const FILES: [&str; 4] = ["WebView2Loader.dll", "iskra-bench.exe", "README.md", "iskra.exe"];
+const FILES: [&str; 3] = ["WebView2Loader.dll", "README.md", "iskra.exe"];
 const LIMIT: u64 = 200 << 20;
 
 static EXE: OnceLock<PathBuf> = OnceLock::new();
@@ -42,18 +42,6 @@ pub struct Found {
     pub sha256: String,
 }
 
-/// Принимает `ник/проект` или ссылку на GitHub.
-pub fn repository(text: &str) -> Option<String> {
-    let text = text.trim().trim_end_matches('/');
-    let text = if text.is_empty() { HOME } else { text };
-    let text = text.strip_prefix("https://").or(text.strip_prefix("http://")).unwrap_or(text);
-    let text = text.strip_prefix("www.").unwrap_or(text);
-    let mut parts = text.strip_prefix("github.com/").unwrap_or(text).split('/');
-    let (owner, name) = (parts.next()?, parts.next()?.trim_end_matches(".git"));
-    let good = |s: &str| !s.is_empty() && s.len() <= 100 && !s.starts_with('.') && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
-    (good(owner) && !owner.contains('.') && good(name)).then(|| format!("{owner}/{name}"))
-}
-
 fn numbers(version: &str) -> Option<[u32; 3]> {
     let mut parts = version.trim().trim_start_matches(['v', 'V']).split('.').map(|p| p.parse().ok());
     let all = [parts.next()??, parts.next().unwrap_or(Some(0))?, parts.next().unwrap_or(Some(0))?];
@@ -65,13 +53,13 @@ pub fn is_newer(version: &str, than: &str) -> bool {
 }
 
 /// Папка с обновлениями.
-fn source(repository: &str) -> String {
+fn source() -> String {
     // Подмена адреса нужна для проверок, в готовой программе её нет.
     #[cfg(debug_assertions)]
     if let Ok(url) = std::env::var("ISKRA_UPDATE") {
         return url;
     }
-    format!("https://raw.githubusercontent.com/{repository}/updates")
+    format!("https://raw.githubusercontent.com/{HOME}/updates")
 }
 
 /// Разбирает `latest.json`. Ошибка: это не он или в нём нет нужного.
@@ -93,15 +81,15 @@ fn parse(json: &str, source: &str) -> Result<Option<Found>, ()> {
 }
 
 /// Есть ли версия новее. `Err`: проверить не получилось.
-pub fn check(dir: &Path, repository: &str) -> Result<Option<Found>, ()> {
+pub fn check(dir: &Path) -> Result<Option<Found>, ()> {
     let _ = std::fs::create_dir_all(dir);
     let file = dir.join(format!("latest-{}.json", std::process::id()));
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     // Время в адресе, иначе Windows может отдать старый ответ из своего кэша.
-    let done = crate::native::download(&format!("{}/latest.json?t={now}", source(repository)), &file);
+    let done = crate::native::download(&format!("{}/latest.json?t={now}", source()), &file);
     let text = std::fs::read_to_string(&file).unwrap_or_default();
     let _ = std::fs::remove_file(file);
-    if done { parse(&text, &source(repository)) } else { Err(()) }
+    if done { parse(&text, &source()) } else { Err(()) }
 }
 
 /// Скачивает архив и сверяет его с контрольной суммой из `latest.json`.
@@ -249,12 +237,6 @@ mod tests {
     fn versions_and_addresses() {
         assert!(is_newer("v0.10.0", "0.9.9") && is_newer("1.0", "0.99.99") && !is_newer("0.9.3", "0.9.3"));
         assert!(!is_newer("0.9.4-beta", "0.9.3") && !is_newer("", "0.9.3"));
-        assert_eq!(repository("https://github.com/Some-one/iskra.git/").as_deref(), Some("Some-one/iskra"));
-        assert_eq!(repository(" me/iskra ").as_deref(), Some("me/iskra"));
-        assert_eq!(repository(" ").as_deref(), Some(HOME));
-        for bad in ["iskra", "a b/c", "../x", "https://evil.com/a/b?", "me/"] {
-            assert_eq!(repository(bad), None, "{bad}");
-        }
     }
 
     #[test]

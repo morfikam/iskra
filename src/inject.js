@@ -31,6 +31,13 @@
     if (what) { call(stop, e); if (!e.repeat || what === 'next' || what === 'prev') send(what); }
   }, true);
 
+  // Боковые кнопки мыши: назад и вперёд.
+  for (const kind of ['mousedown', 'mouseup', 'auxclick']) window.addEventListener(kind, (e) => {
+    if (!e.isTrusted || (e.button !== 3 && e.button !== 4)) return;
+    call(stop, e); e.stopImmediatePropagation();
+    if (kind === 'mouseup') send(e.button === 3 ? 'back' : 'forward');
+  }, true);
+
   // Вкладку с недописанным текстом выгружать нельзя. Уточняем, когда её прячут:
   // если поле уже пустое (сообщение отправлено), защита снимается.
   const touched = new Set();

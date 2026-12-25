@@ -90,14 +90,33 @@ impl Vault {
         }
     }
 
-    /// Номера логинов, которые подходят открытой странице.
+    /// Номера логинов, которые можно предложить на открытой странице.
     pub fn matching(&self, page: &str) -> Vec<usize> {
-        self.entries.iter().filter(|e| fits(page, &e.site, e.secure)).map(|e| e.id).collect()
+        self.entries.iter().filter(|e| near(page, &e.site, e.secure)).map(|e| e.id).collect()
+    }
+
+    /// Какой логин подставить самим. Если человек уже начал вводить имя, подходит только оно.
+    pub fn best(&self, page: &str, typed: &str) -> Option<usize> {
+        let host = address::host(page);
+        let mut ids = self.matching(page);
+        ids.retain(|id| fits(page, &self.entries[*id].site, self.entries[*id].secure));
+        ids.retain(|id| typed.is_empty() || self.entries[*id].user.eq_ignore_ascii_case(typed));
+        // Пароль именно от этого адреса важнее пароля от всего сайта, а из равных первый, последний выбранный.
+        ids.iter().find(|id| self.entries[**id].site == host).or(ids.first()).copied()
+    }
+
+    /// Выбранный логин становится первым: в следующий раз подставится он.
+    pub fn prefer(&mut self, id: usize) {
+        if let Some(mut logins) = self.read().filter(|l| id > 0 && id < l.len()) {
+            let login = logins.remove(id);
+            logins.insert(0, login);
+            self.write(&logins);
+        }
     }
 
     /// Логин и пароль, только если они от сайта этой страницы.
     pub fn secret(&self, id: usize, page: &str) -> Option<(String, String)> {
-        self.entries.get(id).filter(|e| fits(page, &e.site, e.secure))?;
+        self.entries.get(id).filter(|e| near(page, &e.site, e.secure))?;
         let login = self.read()?.into_iter().nth(id)?;
         Some((login.user, login.password))
     }
@@ -118,6 +137,14 @@ fn fits(page: &str, site: &str, secure: bool) -> bool {
     let host = address::host(page);
     let same = !site.is_empty() && (host == site || host.strip_suffix(site).is_some_and(|rest| rest.ends_with('.')));
     same && (page.starts_with("https://") || (!secure && page.starts_with("http://")))
+}
+
+/// То же, но с соседними поддоменами одного сайта: `id.site.com` и `www.site.com`.
+/// Сама Искра туда ничего не подставляет, только по нажатию.
+fn near(page: &str, site: &str, secure: bool) -> bool {
+    let owner = |host: &str| psl::domain_str(host).map(str::to_lowercase);
+    let encrypted = page.starts_with("https://") || (!secure && page.starts_with("http://"));
+    fits(page, site, secure) || (encrypted && owner(&address::host(page)).is_some_and(|o| owner(site) == Some(o)))
 }
 
 /// Понимает файлы Chrome, Edge, Brave, Opera, Vivaldi, Яндекса, Firefox и Safari:
@@ -175,6 +202,29 @@ mod tests {
 
     const CHROME: &str = "name,url,username,password,note\r\nx,https://www.site.com/login,me,\"a,\"\"b\"\"\",\r\ny,https://b.org/,you,p2,\"две\nстроки\"\r\nz,android://x,u,p,\r\n";
     const FIREFOX: &str = "\"url\",\"username\",\"password\",\"httpRealm\"\n\"https://b.org\",\"you\",\"new\",\"\"\n\"http://local.net\",\"u\",\"p\",\"\"\n";
+
+    #[test]
+    fn picks_the_right_login() {
+        let dir = std::env::temp_dir().join(format!("iskra-best-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut vault = Vault::open(&dir);
+        vault.import("url,username,password\nhttps://site.com/,one,1\nhttps://id.site.com/,two,2\nhttps://site.com/,Three,3\nhttps://a.github.io/,x,4\n").unwrap();
+        let user = |v: &Vault, id: Option<usize>| id.map(|i| v.entries[i].user.clone());
+        assert_eq!(user(&vault, vault.best("https://site.com/login", "")).as_deref(), Some("one"));
+        assert_eq!(user(&vault, vault.best("https://id.site.com/", "")).as_deref(), Some("two"));
+        assert_eq!(user(&vault, vault.best("https://site.com/", "three")).as_deref(), Some("Three"));
+        assert_eq!(vault.best("https://site.com/", "другой"), None);
+        assert_eq!(vault.best("http://site.com/", ""), None);
+        // Соседний поддомен: предложить можно, подставить самим нельзя.
+        assert_eq!((vault.matching("https://two.site.com/").len(), vault.best("https://x.id.site.com.evil.com/", "")), (3, None));
+        assert_eq!(vault.matching("https://b.github.io/").len(), 0);
+        let only_id = vault.entries.iter().find(|e| e.user == "x").unwrap().id;
+        assert!(vault.secret(only_id, "https://b.github.io/").is_none());
+        let three = vault.best("https://site.com/", "three").unwrap();
+        vault.prefer(three);
+        assert_eq!(user(&vault, vault.best("https://site.com/", "")).as_deref(), Some("Three"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn imports_and_matches() {

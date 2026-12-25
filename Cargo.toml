@@ -1,6 +1,6 @@
 [package]
 name = "iskra"
-version = "0.9.6"
+version = "0.9.7"
 default-run = "iskra"
 edition = "2021"
 description = "Небольшой браузер на Rust (wry + tao)"
@@ -25,6 +25,7 @@ url = "2"
 adblock = { version = "0.14", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 dirs = "6"
 getrandom = "0.3"
+psl = "2"
 sha2 = "0.10"
 zip = { version = "4", default-features = false, features = ["deflate"] }
 

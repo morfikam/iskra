@@ -1161,12 +1161,13 @@ dependencies = [
 
 [[package]]
 name = "iskra"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "adblock",
  "dirs 6.0.0",
  "getrandom",
  "gtk",
+ "psl",
  "serde",
  "serde_json",
  "sha2 0.10.9",

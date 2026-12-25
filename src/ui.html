@@ -353,12 +353,12 @@ tr.sys td{color:var(--dim)}
 <h2>Обновления</h2>
 <div class="set" id="defrow"><div>Браузер по умолчанию<small>Windows покажет список, выбери в нём Искру</small></div><button class="act" id="setdef">Выбрать</button></div>
 <div class="set"><div><span id="uver"></span><small id="unote"></small></div><div class="acts"><input type="file" id="ufile" accept=".zip,application/zip" hidden><button class="act" id="upick">Из файла</button><button class="act" id="ucheck">Проверить</button></div></div>
-<div class="set"><div>Откуда брать<small>Проект на GitHub. Пустая строка означает morfikam/iskra. Чужой не вписывай: оттуда ставится программа</small></div><input type="text" id="s-updateFrom" spellcheck="false" placeholder="morfikam/iskra" aria-label="Проект на GitHub"></div>
 <label class="set"><div>Искать новую версию сама<small>При запуске и раз в 12 часов. Ставится только по твоему нажатию</small></div><input type="checkbox" class="sw" id="s-autoUpdate"></label>
 <h2>Другое</h2>
 <div class="set"><div>Расширения Chrome<small>Положи распакованное расширение в папку, каждое в свою. Ставь только те, которым доверяешь: они видят все страницы</small></div><button class="act" id="extfolder">Папка</button><input type="checkbox" class="sw" id="s-extensions" aria-label="Включить расширения"></div>
 <h2>Пароли</h2>
 <div class="set"><div>Перенести из другого браузера<small><span id="logcount"></span>Подойдёт файл CSV из Chrome, Edge, Brave, Opera, Яндекса, Firefox и других. В том браузере открой «Пароли», затем «Экспорт», и выбери здесь полученный файл. После переноса удали его: пароли в нём открытым текстом</small></div><input type="file" id="csv" accept=".csv,text/csv" hidden><div class="acts"><button class="act" id="pickcsv">Выбрать файл</button><button class="act" id="openlogins">Список</button></div></div>
+<label class="set"><div>Подставлять пароли самой<small>Когда на странице есть форма входа. Если логинов несколько, подставится последний выбранный, другой можно взять через ключик</small></div><input type="checkbox" class="sw" id="s-fillPasswords"></label>
 <label class="set"><div>Предлагать сохранить новые пароли<small>После входа на сайт. Хранит и подставляет их движок WebView2</small></div><input type="checkbox" class="sw" id="s-savePasswords"></label>
 <div class="set"><div>Удалить перенесённые пароли<small>На сохранённые движком это не влияет</small></div><button class="act" id="clearlogins">Удалить все</button></div>
 <label class="set"><div>Обычная рамка Windows<small>Включи, если окно без рамки ведёт себя странно</small></div><input type="checkbox" class="sw" id="s-systemFrame"></label>
@@ -806,15 +806,14 @@ function drawSettings() {
   $('owndot').style.setProperty('background', `linear-gradient(135deg,${v.ownBar || v.ownBase} 50%,${v.ownAccent} 50%)`, 'important');
   $('walldim').hidden = $('walloff').hidden = !v.wallpaper; $('walldim').value = v.wallpaperDim; $('vpn').checked = v.vpn; 
   if (document.activeElement !== $('s-proxy')) $('s-proxy').value = v.proxy;
-  if (document.activeElement !== $('s-updateFrom')) $('s-updateFrom').value = v.updateFrom;
   $('s-engine').value = v.engine; $('s-ai').value = v.ai; $('s-sleepMinutes').value = v.sleepMinutes;
-  for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate', 'island']) $('s-' + k).checked = v[k];
+  for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate', 'island', 'fillPasswords']) $('s-' + k).checked = v[k];
   for (const k of ['layout', 'theme', 'mode']) for (const b of $('s-' + k).children) b.classList.toggle('on', b.dataset.v === v[k]);
 }
 for (const k of ['layout', 'theme', 'mode']) $('s-' + k).onclick = (e) => { if (e.target.dataset.v) save({ [k]: e.target.dataset.v }); };
 $('s-engine').onchange = (e) => save({ engine: e.target.value }); $('s-ai').onchange = (e) => save({ ai: e.target.value });
 $('s-sleepMinutes').onchange = (e) => save({ sleepMinutes: +e.target.value });
-for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate', 'island']) $('s-' + k).onchange = (e) => save({ [k]: e.target.checked });
+for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate', 'island', 'fillPasswords']) $('s-' + k).onchange = (e) => save({ [k]: e.target.checked });
 $('s-language').onchange = (e) => save({ language: e.target.value }); $('s-agent').onchange = (e) => save({ agent: e.target.value });
 const proxyOk = (t) => /^((https?|socks[45]):\/\/)?[a-z0-9][a-z0-9.-]*:\d{1,5}\/?$/i.test(t.trim());
 $('s-proxy').oninput = (e) => e.target.classList.toggle('bad', !!e.target.value.trim() && !proxyOk(e.target.value));
@@ -959,7 +958,7 @@ function drawFresh() {
   badge.textContent = { found: 'Обновить', loading: 'Обновляю…', ready: 'Перезапустить' }[s] || ''; badge.hidden = !badge.textContent;
   badge.title = s === 'ready' ? 'Новая версия установлена, вкладки вернутся' : x ? 'Искра ' + x.version + (x.notes ? '\n' + x.notes : '') : '';
   $('uver').textContent = 'Искра ' + state.version;
-  $('unote').textContent = { checking: 'Ищу новую версию…', latest: 'У тебя последняя версия.', failed: 'Проверить не получилось. Посмотри, правильно ли вписан проект и есть ли интернет.', found: x ? 'Есть версия ' + x.version + '. ' + x.notes : '', loading: 'Скачиваю и ставлю…', ready: 'Новая версия установлена, осталось перезапустить.' }[s] || 'Скачал архив? Нажми «Из файла», распаковывать не нужно.';
+  $('unote').textContent = { checking: 'Ищу новую версию…', latest: 'У тебя последняя версия.', failed: 'Проверить не получилось. Посмотри, есть ли интернет.', found: x ? 'Есть версия ' + x.version + '. ' + x.notes : '', loading: 'Скачиваю и ставлю…', ready: 'Новая версия установлена, осталось перезапустить.' }[s] || 'Скачал архив? Нажми «Из файла», распаковывать не нужно.';
   $('ucheck').textContent = { found: 'Обновить', ready: 'Перезапустить' }[s] || 'Проверить'; $('ucheck').disabled = s === 'checking' || s === 'loading'; $('upick').hidden = s === 'loading' || s === 'ready';
 }
 const renew = () => send({ found: 'updateNow', ready: 'restart' }[state.fresh.state] || 'updateCheck');
@@ -970,7 +969,6 @@ $('ufile').onchange = (e) => {
   if (file.size > 60e6) return notice('Это не архив Искры');
   const r = new FileReader(); r.onload = () => send('updateFile', { data: r.result.split(',')[1] || '' }); r.readAsDataURL(file);
 };
-$('s-updateFrom').onchange = (e) => save({ updateFrom: e.target.value.trim() });
 
 // ---------- профили ----------
 function drawProfiles() {
@@ -1109,6 +1107,7 @@ addEventListener('keydown', (e) => {
   if (what) { e.preventDefault(); send('key', { what }); }
 }, true);
 
+for (const kind of ['mousedown', 'mouseup', 'auxclick']) addEventListener(kind, (e) => { if (e.button !== 3 && e.button !== 4) return; e.preventDefault(); e.stopPropagation(); if (kind === 'mouseup') send('key', { what: e.button === 3 ? 'back' : 'forward' }); }, true);
 addEventListener('dragover', (e) => { e.preventDefault(); });
 addEventListener('drop', (e) => {
   e.preventDefault();

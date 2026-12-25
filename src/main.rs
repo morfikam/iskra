@@ -600,7 +600,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let dir = place.dir.clone();
     std::fs::create_dir_all(&dir)?;
     profiles::sweep(&place.root);
-    if std::env::var_os("ISKRA_WAIT").is_some() {
+    let again = std::env::var_os("ISKRA_WAIT").is_some();
+    if again {
         std::env::remove_var("ISKRA_WAIT");
         std::thread::sleep(Duration::from_secs(1));
     }
@@ -751,7 +752,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let proxy = app.proxy.clone();
         std::thread::spawn(move || drop(proxy.send_event(Msg::WarpUp(vpn::connect()))));
     }
-    app.restore(addresses);
+    app.restore(addresses, again);
     if tunnel() && !store_vpn {
         app.check_net();
     }
@@ -977,7 +978,8 @@ fn new_token() -> String {
 impl App {
     // ---------- вкладки ----------
 
-    fn restore(&mut self, addresses: Vec<String>) {
+    /// `again`: Искру перезапустили кнопкой, всё должно остаться как было.
+    fn restore(&mut self, addresses: Vec<String>, again: bool) {
         let session = std::mem::take(&mut self.store.data.session);
         for page in session {
             let id = self.add_tab(page.url, page.title);
@@ -987,7 +989,11 @@ impl App {
             }
         }
         self.regroup();
-        let index = self.store.data.active.min(self.tabs.len().saturating_sub(1));
+        // После обычного запуска группы свёрнуты: открывает их только сам пользователь.
+        if !again {
+            self.store.data.groups.iter_mut().for_each(|g| g.collapsed = true);
+        }
+        let last = self.tabs.get(self.store.data.active).filter(|t| again || t.group.is_none()).map(|t| t.id);
         let mut opened = vec![];
         for text in addresses.into_iter().filter(|a| a != profiles::SHOW) {
             if let Some(url) = address::resolve(&text, &self.store.data.settings.engine) {
@@ -1002,8 +1008,8 @@ impl App {
         }
         if let Some(id) = opened.last() {
             self.select(*id);
-        } else if let Some(tab) = self.tabs.get(index) {
-            self.select(tab.id);
+        } else if let Some(id) = last {
+            self.select(id);
         } else {
             self.new_tab();
         }
@@ -2655,7 +2661,7 @@ impl App {
 
     fn save_session(&mut self) {
         let open: Vec<&Tab> = self.tabs.iter().filter(|t| !t.url.is_empty()).collect();
-        self.store.data.active = open.iter().position(|t| t.id == self.active).unwrap_or(0);
+        self.store.data.active = open.iter().position(|t| t.id == self.active).unwrap_or(open.len());
         self.store.data.session = open
             .iter()
             .map(|t| Page { url: t.url.clone(), title: t.title.clone(), at: 0, group: t.group })

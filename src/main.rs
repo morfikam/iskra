@@ -155,6 +155,7 @@ enum Msg {
     /// Движок услышал звук на странице.
     Audio(TabId, bool),
     Picked(TabId, Picked),
+    Discord(discord::State),
     /// Ответ страницы Cloudflare целиком.
     Trace(String),
     /// WARP ответил при запуске Искры.
@@ -385,6 +386,7 @@ struct UiState<'a> {
     installed: bool,
     /// Собрана ли эта Искра с номером приложения Discord.
     discord: bool,
+    discord_note: String,
     /// На текущей вкладке звук меняет эквалайзер.
     mixed: bool,
     /// Идёт ли связь этого запуска через прокси или VPN.
@@ -561,6 +563,7 @@ struct App {
     /// Канал к Discord, открывается при первой музыке.
     discord: Option<std::sync::mpsc::Sender<Option<discord::Song>>>,
     song: Option<discord::Song>,
+    discord_state: Option<discord::State>,
     update_at: Option<Instant>,
     /// Группа, которой нужно дать имя.
     want_name: Option<u32>,
@@ -740,6 +743,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         installed: update::installed(),
         discord: None,
         song: None,
+        discord_state: None,
         // Не мешаем запуску: новую версию ищем чуть позже.
         update_at: Some(Instant::now() + Duration::from_secs(if cfg!(debug_assertions) { 2 } else { 40 })),
         ready_ms: 0,
@@ -1425,10 +1429,15 @@ impl App {
         let song = |tab: &Tab| {
             let service = discord::service(&address::host(&tab.url)).filter(|_| tab.playing && !tab.live)?;
             // Во «ВКонтакте» играют и видео, их не показываем.
-            if tab.track.title.is_empty() || (tab.video && service == "VK Музыка") {
+            if tab.video && service == "VK Музыка" {
                 return None;
             }
             let Track { title, artist, art } = &tab.track;
+            // Сайт не назвал трек: берём заголовок вкладки.
+            let title = if title.is_empty() { &tab.title } else { title };
+            if title.is_empty() {
+                return None;
+            }
             Some(discord::Song { title: title.clone(), artist: artist.clone(), art: art.clone(), service, time: tab.clock })
         };
         self.current().and_then(song).or_else(|| self.tabs.iter().find_map(song))
@@ -1444,12 +1453,36 @@ impl App {
             if song.is_none() || app.is_empty() {
                 return;
             }
-            self.discord = Some(discord::start(app));
+            let proxy = self.proxy.clone();
+            self.discord = Some(discord::start(app, move |s| drop(proxy.send_event(Msg::Discord(s)))));
         }
         if let Some(line) = &self.discord {
             let _ = line.send(song.clone());
         }
         self.song = song;
+        self.sync();
+    }
+
+    /// Строка в настройках: почему статус есть или почему его нет.
+    fn discord_note(&self) -> String {
+        if !self.store.data.settings.discord {
+            return String::new();
+        }
+        if let Some(song) = &self.song {
+            return match &self.discord_state {
+                None | Some(discord::State::Hidden) => "Передаю трек в Discord…".into(),
+                Some(discord::State::Shown) => format!("Discord принял: {} · {}", song.title, song.service),
+                Some(discord::State::Absent) => "Программа Discord не отвечает. Открой её на этом компьютере, обычным запуском, без прав администратора".into(),
+                Some(discord::State::Refused(text)) => format!("Discord отказал: {text}"),
+            };
+        }
+        match self.tabs.iter().find(|t| t.playing) {
+            Some(tab) if discord::service(&address::host(&tab.url)).is_none() => {
+                format!("Сейчас играет {}, а в статус попадают только музыкальные сайты", address::host(&tab.url))
+            }
+            Some(tab) => format!("{} играет, но это видео или эфир, их в статусе нет", address::host(&tab.url)),
+            None => "Жду музыку: сейчас ни одна вкладка не играет".into(),
+        }
     }
 
     // ---------- обновление ----------
@@ -2672,6 +2705,7 @@ impl App {
                 version: update::VERSION,
                 installed: self.installed,
                 mixed: tab.mix.as_ref().is_some_and(|m| m.on),
+                discord_note: self.discord_note(),
                 discord: !discord::app().is_empty() && !self.place.private,
                 tunnel: tunnel(),
                 profile: self.profiles.iter().find(|p| p.id == self.place.id),
@@ -2954,6 +2988,10 @@ impl App {
                         self.notice(&text);
                     }
                 }
+                self.sync();
+            }
+            Msg::Discord(state) => {
+                self.discord_state = Some(state);
                 self.sync();
             }
             Msg::Trace(text) => self.net_answer(&text),

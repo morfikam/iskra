@@ -34,6 +34,16 @@ pub struct Song {
     pub time: (u64, u64),
 }
 
+/// Что происходит со статусом: для строки в настройках.
+#[derive(Clone, Debug, PartialEq)]
+pub enum State {
+    /// Программа Discord не найдена.
+    Absent,
+    Shown,
+    Hidden,
+    Refused(String),
+}
+
 /// Музыкальный ли это сайт и как он называется. Видео и остальные сайты в статус не попадают.
 pub fn service(host: &str) -> Option<&'static str> {
     let is = |site: &str| host == site || host.strip_suffix(site).is_some_and(|rest| rest.ends_with('.'));
@@ -63,23 +73,28 @@ fn fit(text: &str) -> Option<String> {
     Some(text)
 }
 
-fn activity(song: &Song) -> Value {
+/// `plain`: без новых полей, их понимает не каждый Discord.
+fn activity(song: &Song, plain: bool) -> Value {
     let mut assets = json!({ "large_text": song.service });
-    if song.art.starts_with("https://") && song.art.len() <= 256 {
+    if !plain && song.art.starts_with("https://") && song.art.len() <= 256 {
         assets["large_image"] = json!(song.art);
-    }
-    let mut time = json!({ "start": song.time.0 * 1000 });
-    if song.time.1 > song.time.0 {
-        time["end"] = json!(song.time.1 * 1000);
     }
     let mut all = json!({
         "type": 2,
-        // В списке друзей видно название трека, а не название программы.
-        "status_display_type": 2,
         "details": fit(&song.title),
-        "timestamps": time,
         "assets": assets,
     });
+    if !plain {
+        // В списке друзей видно название трека, а не название программы.
+        all["status_display_type"] = json!(2);
+    }
+    // Пока сайт не сказал, где сейчас трек, времени в статусе нет.
+    if song.time.0 > 0 {
+        all["timestamps"] = json!({ "start": song.time.0 * 1000 });
+        if song.time.1 > song.time.0 {
+            all["timestamps"]["end"] = json!(song.time.1 * 1000);
+        }
+    }
     if let Some(artist) = fit(&song.artist) {
         all["state"] = json!(artist);
     }
@@ -125,24 +140,31 @@ fn read(pipe: &mut dyn Pipe) -> Option<Value> {
     }
 }
 
-fn connect(app: &str) -> Option<Box<dyn Pipe>> {
-    let mut pipe = open()?;
-    write(&mut *pipe, 0, &json!({ "v": 1, "client_id": app }).to_string())?;
-    (read(&mut *pipe)?["evt"] == "READY").then_some(pipe)
+/// Ошибка с текстом: Discord ответил отказом. Без текста: до него не достучались.
+fn connect(app: &str) -> Result<Box<dyn Pipe>, Option<String>> {
+    let mut pipe = open().ok_or(None)?;
+    write(&mut *pipe, 0, &json!({ "v": 1, "client_id": app }).to_string()).ok_or(None)?;
+    let answer = read(&mut *pipe).ok_or(Some("связь закрыта сразу после приветствия".to_string()))?;
+    if answer["evt"] == "READY" { Ok(pipe) } else { Err(Some(answer["data"]["message"].as_str().unwrap_or("неизвестная ошибка").into())) }
 }
 
-fn show(pipe: &mut dyn Pipe, song: Option<&Song>, count: u64) -> Option<()> {
-    let args = json!({ "pid": std::process::id(), "activity": song.map(activity) });
-    write(pipe, 1, &json!({ "cmd": "SET_ACTIVITY", "args": args, "nonce": count.to_string() }).to_string())?;
-    let answer = read(pipe)?;
-    if answer["evt"] == "ERROR" {
-        eprintln!("Discord не принял статус: {}", answer["data"]["message"]);
+/// `None`: связь пропала.
+fn show(pipe: &mut dyn Pipe, song: Option<&Song>, count: u64) -> Option<State> {
+    let mut problem = String::new();
+    for plain in [false, true] {
+        let args = json!({ "pid": std::process::id(), "activity": song.map(|s| activity(s, plain)) });
+        write(pipe, 1, &json!({ "cmd": "SET_ACTIVITY", "args": args, "nonce": format!("{count}-{plain}") }).to_string())?;
+        let answer = read(pipe)?;
+        if answer["evt"] != "ERROR" {
+            return Some(if song.is_some() { State::Shown } else { State::Hidden });
+        }
+        problem = answer["data"]["message"].as_str().unwrap_or_default().chars().take(200).collect();
     }
-    Some(())
+    Some(State::Refused(problem))
 }
 
 /// Запускает поток, который держит статус. Пока музыки нет, он спит.
-pub fn start(app: String) -> Sender<Option<Song>> {
+pub fn start(app: String, report: impl Fn(State) + Send + 'static) -> Sender<Option<Song>> {
     let (sender, songs) = channel::<Option<Song>>();
     std::thread::spawn(move || {
         let (mut wanted, mut shown): (Option<Song>, Option<Song>) = (None, None);
@@ -166,14 +188,23 @@ pub fn start(app: String) -> Sender<Option<Song>> {
                 // Искра закрылась. Связь рвётся, и Discord убирает статус сам.
                 Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => {
+                    let mut state = None;
                     if pipe.is_none() && wanted.is_some() {
-                        pipe = connect(&app);
+                        match connect(&app) {
+                            Ok(open) => pipe = Some(open),
+                            Err(None) => state = Some(State::Absent),
+                            Err(Some(text)) => state = Some(State::Refused(text)),
+                        }
                     }
                     count += 1;
                     let done = match &mut pipe {
-                        Some(pipe) => show(&mut **pipe, wanted.as_ref(), count).is_some(),
+                        Some(open) => {
+                            state = show(&mut **open, wanted.as_ref(), count);
+                            state.is_some()
+                        }
                         None => wanted.is_none(),
                     };
+                    report(state.unwrap_or(if wanted.is_none() { State::Hidden } else { State::Absent }));
                     if done {
                         shown = wanted.clone();
                         free = Instant::now() + PAUSE;
@@ -206,11 +237,22 @@ mod tests {
     #[test]
     fn activity_fits_discord_limits() {
         let song = Song { title: "я".repeat(300), artist: " ".into(), art: "http://a/b".into(), service: "Spotify", time: (100, 0) };
-        let all = activity(&song);
+        let all = activity(&song, false);
         assert_eq!(all["details"].as_str().unwrap().chars().count(), 128);
+        assert!(activity(&song, true).get("status_display_type").is_none());
         assert!(all.get("state").is_none() && all["assets"].get("large_image").is_none() && all["timestamps"].get("end").is_none());
-        let all = activity(&Song { title: "X".into(), artist: "Кто".into(), art: "https://a/b.jpg".into(), service: "Spotify", time: (100, 280) });
+        let all = activity(&Song { title: "X".into(), artist: "Кто".into(), art: "https://a/b.jpg".into(), service: "Spotify", time: (100, 280) }, false);
         assert_eq!(all["details"].as_str().unwrap().chars().count(), 2);
         assert_eq!((all["type"].as_u64(), all["timestamps"]["end"].as_u64(), all["assets"]["large_image"].as_str()), (Some(2), Some(280_000), Some("https://a/b.jpg")));
+    }
+
+    /// Настоящий разговор с программой на другом конце канала. Запускается вручную.
+    #[test]
+    #[ignore]
+    fn talk() {
+        let (sender, states) = channel();
+        let line = start("123".into(), move |s| drop(sender.send(s)));
+        line.send(Some(Song { title: "Трек".into(), artist: "Кто".into(), art: String::new(), service: "SoundCloud", time: (100, 280) })).unwrap();
+        println!("{:?}", states.recv_timeout(Duration::from_secs(15)));
     }
 }

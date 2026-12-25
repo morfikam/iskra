@@ -345,7 +345,7 @@ tr.sys td{color:var(--dim)}
 <div class="set"><div>Обои стартовой страницы<small>Картинка останется на компьютере</small></div><input type="range" id="walldim" min="0" max="80" step="5" title="Затемнение" aria-label="Затемнение обоев"><input type="file" id="wallfile" accept="image/*" hidden><div class="acts"><button class="act" id="wallpick">Выбрать</button><button class="act" id="walloff">Убрать</button></div></div>
 <label class="set"><div>Тёмный вид для всех сайтов<small>Луна в адресной строке меняет это для отдельного сайта</small></div><input type="checkbox" class="sw" id="s-darkSites"></label>
 <label class="set"><div>Островок<small>Чёлка сверху с музыкой и видео из другой вкладки</small></div><input type="checkbox" class="sw" id="s-island"></label>
-<label class="set" id="dsrow"><div>Музыка в статусе Discord<small>Друзья увидят, что ты слушаешь в Яндекс Музыке, Spotify, SoundCloud, VK и YouTube Music. Нужна программа Discord на компьютере</small></div><input type="checkbox" class="sw" id="s-discord"></label>
+<label class="set" id="dsrow"><div>Музыка в статусе Discord<small>Друзья увидят, что ты слушаешь в Яндекс Музыке, Spotify, SoundCloud, VK и YouTube Music. Нужна программа Discord на компьютере</small><small id="dsnote" style="color:var(--hot)"></small></div><input type="checkbox" class="sw" id="s-discord"></label>
 <div class="set"><div>Значки справа сверху<small id="barnote"></small></div><button class="act" id="barreset">Как было</button></div><div id="bar"></div>
 <div class="set"><div>Поисковик</div><select id="s-engine"></select></div>
 <div class="set"><div>Панель ИИ<small>Открывается по Ctrl+K рядом со страницей</small></div><select id="s-ai"></select></div>
@@ -965,7 +965,7 @@ $('net').onclick = () => send($('net').textContent.startsWith('Перезапу�
 // ---------- обновление ----------
 $('setdef').onclick = () => send('chooseDefault');
 function drawFresh() {
-  $('defrow').hidden = !state.installed; $('dsrow').hidden = !state.discord;
+  $('defrow').hidden = !state.installed; $('dsrow').hidden = !state.discord; $('dsnote').textContent = state.discordNote;
   const { state: s, found: x } = state.fresh, badge = $('newer');
   badge.textContent = { found: 'Обновить', loading: 'Обновляю…', ready: 'Перезапустить' }[s] || ''; badge.hidden = !badge.textContent;
   badge.title = s === 'ready' ? 'Новая версия установлена, вкладки вернутся' : x ? 'Искра ' + x.version + (x.notes ? '\n' + x.notes : '') : '';

@@ -185,13 +185,15 @@
     const sounding = player.all().some((m) => (sources.has(m) || player.taken(m)) && !m.paused && !m.muted && m.volume > 0 && m.readyState > 2);
     quiet = state.on && sounding && loud < 1e-5 && state.volume > 0 ? quiet + 1 : 0;
     // Сайт перенаправил плеер на чужой адрес: понять это можно только по тишине.
-    const at = player.position();
-    player.tell('mix', JSON.stringify({ level: +loud.toFixed(3), at: at === null ? -1 : +at.toFixed(4), playing: player.playing(), trouble: quiet > 16 ? 'silent' : trouble }));
+    const at = player.position(), inner = player.inner();
+    // Играет встроенный плеер: показываем то, что сообщил он.
+    const say = inner ? { level: +inner.level || 0, at: Number.isFinite(inner.at) ? inner.at : -1, playing: !!inner.playing, trouble: String(inner.trouble || '').slice(0, 20) } : { level: +loud.toFixed(3), at: at === null ? -1 : +at.toFixed(4), playing: player.playing(), trouble: quiet > 16 ? 'silent' : trouble };
+    player.tell('mix', JSON.stringify(say));
   };
 
   Object.defineProperty(document, KEY, { value: Object.freeze({
     set: (next, watch) => {
-      state = next; player.share(next);
+      state = next; player.share(next, !!watch);
       player.listen(state.on || rigs.size ? start : null);
       if (state.on || rigs.size) start();
       // Показания нужны, только пока эквалайзер открыт.

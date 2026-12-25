@@ -1687,6 +1687,7 @@ impl App {
         let allowed = serde_json::to_string(&settings.allowed_sites).unwrap_or_else(|_| "[]".into());
         let ads = format!("({} && !{allowed}.includes(location.hostname.replace(/^www\\./, '')))", settings.block_ads);
         let agent = network::user_agent(&self.store.data.settings.agent, &wry::webview_version().unwrap_or_default());
+        let light = if settings.mode == "max" { "false" } else { "true" };
         let mut builder = WebViewBuilder::new_with_web_context(&mut self.context);
         // Панели ИИ подмена не нужна, там она только мешает войти.
         if let Some(agent) = agent.filter(|_| id != AI) {
@@ -1707,11 +1708,18 @@ impl App {
                     .replace("__FILL__", if id != AI && self.store.data.settings.fill_passwords { "true" } else { "false" })
                     .replace("__ADS__", &ads)
                     .replace("__TOKEN__", &token)
-                    .replace("__LIGHT_VIDEO__", if self.store.data.settings.mode == "max" { "false" } else { "true" }),
+                    .replace("__LIGHT__", include_str!("light.js"))
+                    .replace("__LIGHT_VIDEO__", light),
                 true,
             )
             .with_initialization_script_for_main_only(
-                include_str!("frame.js").replace("__SOUND__", include_str!("sound.js")).replace("__MIXER__", include_str!("mixer.js")),
+                include_str!("frame.js")
+                    .replace("__SOUND__", include_str!("sound.js"))
+                    .replace("__MIXER__", include_str!("mixer.js"))
+                    .replace("__YOUTUBE__", include_str!("youtube.js"))
+                    .replace("__LIGHT__", include_str!("light.js"))
+                    .replace("__ADS__", &ads)
+                    .replace("__LIGHT_VIDEO__", light),
                 false,
             )
             .with_ipc_handler(move |request| {

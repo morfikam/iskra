@@ -1,6 +1,7 @@
 // Выполняется в каждой странице до её собственных скриптов.
 // Ключ вкладки и ссылка на канал спрятаны в замыкании: сайт не может подделать команду.
-(() => {
+// Во встроенных окошках работает frame.js: на Windows движок запускает этот файл и там.
+if (window.top === window) (() => {
   const w = window.chrome && window.chrome.webview;
   const g = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc;
   const channel = w || g;
@@ -66,30 +67,7 @@
     });
   }
 
-  // Видео в AV1 и VP9 старые видеокарты не умеют декодировать, и всю работу делает процессор.
-  // Если движок сам говорит, что формат обойдётся дорого, скрываем его от сайта:
-  // YouTube тогда отдаёт H.264, который видеокарта почти всегда берёт на себя.
-  const caps = navigator.mediaCapabilities;
-  if (__LIGHT_VIDEO__ && caps && window.MediaSource && MediaSource.isTypeSupported) {
-    const costly = new Set();
-    const family = (type) => /av01/.test(type) ? 'av01' : /vp0?9/.test(type) ? 'vp9' : null;
-    const check = (name, contentType) => caps.decodingInfo({
-      type: 'media-source',
-      video: { contentType, width: 1920, height: 1080, bitrate: 4e6, framerate: 30 },
-    }).then((r) => { if (r.supported && !r.powerEfficient) costly.add(name); }, () => {});
-    // Если и H.264 идёт без видеокарты, замена ничего не даст.
-    caps.decodingInfo({
-      type: 'media-source',
-      video: { contentType: 'video/mp4; codecs="avc1.640028"', width: 1920, height: 1080, bitrate: 6e6, framerate: 30 },
-    }).then((r) => {
-      if (!r.supported || !r.powerEfficient) return;
-      check('av01', 'video/mp4; codecs="av01.0.08M.08"');
-      check('vp9', 'video/webm; codecs="vp09.00.40.08"');
-    }, () => {});
-    MediaSource.isTypeSupported = new Proxy(MediaSource.isTypeSupported, {
-      apply: (target, self, args) => !costly.has(family(String(args[0]))) && Reflect.apply(target, self, args),
-    });
-  }
+__LIGHT__
 
   // Что играет на странице: видео, музыка (в том числе плеером, которого нет в разметке) или трансляция.
   const known = new Set(), handlers = {};
@@ -142,29 +120,35 @@
   const act = (action, more) => { const f = handlers[action]; if (typeof f === 'function') { f({ action, ...more }); return true; } return false; };
   const current = () => best() || (lastOne && known.has(lastOne) ? lastOne : null);
 __SOUND__
-  // Плеер внутри чужого окошка на странице спрашивает настройки эквалайзера у нас.
-  const frames = new Set(); let shared = null;
-  const pass = (to) => { try { to.postMessage({ iskra: 'mix', mix: shared }, '*'); } catch { frames.delete(to); } };
+  // Плеер внутри чужого окошка на странице спрашивает настройки эквалайзера у нас и сообщает, что у него играет.
+  const frames = new Map(); let shared = null;
+  const pass = (to, what) => { try { to.postMessage(what, '*'); } catch { frames.delete(to); } };
   window.addEventListener('message', (e) => {
-    if (!e.data || e.data.iskra !== 'mix?' || !e.source) return;
-    e.stopImmediatePropagation(); frames.add(e.source); if (shared) pass(e.source);
+    const d = e.data; if (!d || !e.source || (d.iskra !== 'mix?' && d.iskra !== 'info')) return;
+    e.stopImmediatePropagation();
+    if (d.iskra === 'info') { if (frames.has(e.source)) frames.set(e.source, { ...d.info, seen: Date.now() }); return; }
+    frames.set(e.source, null); if (shared) pass(e.source, shared);
   }, true);
+  // Окошко, в котором сейчас звук, или последнее, где он был.
+  const inner = () => { const all = [...frames].filter(([w, i]) => !w.closed && i && Date.now() - i.seen < 3000); return all.find(([, i]) => i.playing) || all[0]; };
 
   Object.defineProperty(document, Symbol.for('iskra.player'), { value: Object.freeze({
     video: () => { const m = current(); return m && m.videoWidth > 0 && m.isConnected ? m : null; },
     all: () => [...known], buses, taken: (m) => taken.has(m), listen: (f) => { onSound = f; },
-    share: (mix) => { shared = mix; for (const w of frames) if (w.closed) frames.delete(w); else pass(w); },
+    share: (mix, watch) => { shared = { iskra: 'mix', mix, watch }; for (const w of [...frames.keys()]) if (w.closed) frames.delete(w); else pass(w, shared); },
+    inner: () => { const f = best() ? null : inner(); return f ? f[1] : null; },
     // Ответы на то, о чём спросил сам браузер. Команд среди них нет.
     tell: (kind, text) => { if (['mix', 'pick', 'files'].includes(kind)) send(kind + '=' + String(text).slice(0, 200000)); },
     track, playing: () => !!best(), can: (action) => typeof handlers[action] === 'function',
     next: () => act('nexttrack'), back: () => act('previoustrack'),
     toggle: () => {
+      const f = !best() && inner(); if (f) return pass(f[0], { iskra: 'toggle' });
       const m = current(), on = !!best();
       if (act(on ? 'pause' : 'play')) return;
       if (on) { for (const x of known) if (!x.paused) x.pause(); } else if (m) m.play();
     },
     position: () => { const m = current(); return m && isFinite(m.duration) && m.duration > 0 ? m.currentTime / m.duration : null; },
-    seek: (part) => { const m = current(); if (!m || !isFinite(m.duration)) return; const at = part * m.duration; if (!act('seekto', { seekTime: at, fastSeek: false })) m.currentTime = at; },
+    seek: (part) => { const f = !best() && inner(); if (f) return pass(f[0], { iskra: 'seek', part }); const m = current(); if (!m || !isFinite(m.duration)) return; const at = part * m.duration; if (!act('seekto', { seekTime: at, fastSeek: false })) m.currentTime = at; },
   }) });
 
   // Щелчок внутри островка забирает клавиатуру. Браузер вернёт её странице, когда островок закроется.

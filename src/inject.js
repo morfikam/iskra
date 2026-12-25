@@ -121,8 +121,9 @@
     for (const name of signals) m.addEventListener(name, () => setTimeout(look, 0));
   };
   for (const name of signals) document.addEventListener(name, (e) => { watch(e.target); setTimeout(look, 0); }, true);
+  document.addEventListener('playing', () => setTimeout(notice, 0), true);
   HTMLMediaElement.prototype.play = new Proxy(HTMLMediaElement.prototype.play, {
-    apply(target, self, args) { watch(self); return Reflect.apply(target, self, args); },
+    apply(target, self, args) { if (!known.has(self)) { watch(self); self.addEventListener('playing', () => setTimeout(notice, 0)); } return Reflect.apply(target, self, args); },
   });
 
   // Название трека, обложку и кнопки «назад» и «вперёд» сайты сообщают через Media Session.
@@ -140,38 +141,19 @@
   }
   const act = (action, more) => { const f = handlers[action]; if (typeof f === 'function') { f({ action, ...more }); return true; } return false; };
   const current = () => best() || (lastOne && known.has(lastOne) ? lastOne : null);
-  // Многие сайты (SoundCloud, игры) сами обрабатывают звук. Перед выходом каждой такой цепочки
-  // ставим прозрачный узел: в него эквалайзер и подключится, если его включат.
-  const buses = new Map(), taken = new WeakSet();
-  if (window.AudioNode && window.AudioContext) {
-    const { connect, disconnect } = AudioNode.prototype;
-    const isOut = (n) => n instanceof AudioDestinationNode && n.context instanceof AudioContext;
-    const bus = (out) => {
-      const c = out.context; let b = buses.get(c);
-      if (!b) {
-        for (const old of buses.keys()) if (old.state === 'closed') buses.delete(old);
-        b = c.createGain(); connect.call(b, out); buses.set(c, b);
-      }
-      return b;
-    };
-    AudioNode.prototype.connect = new Proxy(connect, { apply(f, self, args) {
-      const out = args[0];
-      if (!isOut(out) || self.context !== out.context) return Reflect.apply(f, self, args);
-      Reflect.apply(f, self, [bus(out), ...args.slice(1)]); return out;
-    } });
-    AudioNode.prototype.disconnect = new Proxy(disconnect, { apply(f, self, args) {
-      return Reflect.apply(f, self, isOut(args[0]) && buses.has(args[0].context) ? [buses.get(args[0].context), ...args.slice(1)] : args);
-    } });
-    const proto = AudioContext.prototype;
-    proto.createMediaElementSource = new Proxy(proto.createMediaElementSource, { apply(f, self, args) { const n = Reflect.apply(f, self, args); taken.add(args[0]); return n; } });
-    window.MediaElementAudioSourceNode = new Proxy(MediaElementAudioSourceNode, { construct(f, args, target) { const n = Reflect.construct(f, args, target); taken.add(args[1].mediaElement); return n; } });
-    // Прямые пути к выходу, в обход узла сайта. Нужны самому эквалайзеру.
-    buses.link = (from, to) => connect.call(from, to); buses.cut = (from) => disconnect.call(from);
-  }
+__SOUND__
+  // Плеер внутри чужого окошка на странице спрашивает настройки эквалайзера у нас.
+  const frames = new Set(); let shared = null;
+  const pass = (to) => { try { to.postMessage({ iskra: 'mix', mix: shared }, '*'); } catch { frames.delete(to); } };
+  window.addEventListener('message', (e) => {
+    if (!e.data || e.data.iskra !== 'mix?' || !e.source) return;
+    e.stopImmediatePropagation(); frames.add(e.source); if (shared) pass(e.source);
+  }, true);
 
   Object.defineProperty(document, Symbol.for('iskra.player'), { value: Object.freeze({
     video: () => { const m = current(); return m && m.videoWidth > 0 && m.isConnected ? m : null; },
-    all: () => [...known], buses, taken: (m) => taken.has(m),
+    all: () => [...known], buses, taken: (m) => taken.has(m), listen: (f) => { onSound = f; },
+    share: (mix) => { shared = mix; for (const w of frames) if (w.closed) frames.delete(w); else pass(w); },
     // Ответы на то, о чём спросил сам браузер. Команд среди них нет.
     tell: (kind, text) => { if (['mix', 'pick', 'files'].includes(kind)) send(kind + '=' + String(text).slice(0, 200000)); },
     track, playing: () => !!best(), can: (action) => typeof handlers[action] === 'function',

@@ -176,8 +176,8 @@ pub struct Data {
     pub session: Vec<Page>,
     pub groups: Vec<Group>,
     pub active: usize,
-    /// Эквалайзер по сайтам.
-    pub mixes: std::collections::BTreeMap<String, Mix>,
+    /// Эквалайзер: общий и сайты, для которых выбран свой.
+    pub own_mixes: std::collections::BTreeMap<String, Mix>,
     pub last_mix: Mix,
 }
 
@@ -217,7 +217,7 @@ impl Store {
     /// Настройки и закладки видны из профиля, остальное пустое.
     pub fn temporary(from: &Path) -> Self {
         let known: Data = fs::read(from.join("data.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let data = Data { settings: known.settings, bookmarks: known.bookmarks, mixes: known.mixes, last_mix: known.last_mix, ..Default::default() };
+        let data = Data { settings: known.settings, bookmarks: known.bookmarks, own_mixes: known.own_mixes, last_mix: known.last_mix, ..Default::default() };
         Self { data, changed: false, writer: None }
     }
 

@@ -6,12 +6,29 @@
   let own = null, state = { on: false }, timer = 0, trouble = '';
   const sources = new Set(), rigs = new Map();
   const clamp = (v, a, b) => Math.min(b, Math.max(a, +v || 0));
-  // Чужой звук без разрешения сайта Web Audio отдаёт тишиной, поэтому такой плеер не трогаем.
-  const foreign = (m) => {
-    const u = m.currentSrc || m.src;
-    if (!u || /^(blob|data):/.test(u) || m.crossOrigin !== null) return false;
-    try { return new URL(u, location.href).origin !== location.origin; } catch { return true; }
+  // Чужой звук без разрешения сайта Web Audio отдаёт тишиной. Поэтому обычный файл сначала
+  // пробуем открыть рядом, с просьбой о разрешении, и только потом забираем плеер.
+  // Ответ: take можно брать, reload взять можно после повторного открытия, no нельзя.
+  const verdicts = new WeakMap(), address = (m) => m.currentSrc || m.src;
+  const judge = (m) => {
+    const url = address(m), old = verdicts.get(m);
+    if (old && old.url === url) return old.answer;
+    const remember = (answer) => { verdicts.set(m, { url, answer }); return answer; };
+    if (!/^https?:/.test(url) || m.crossOrigin !== null) return remember('take');
+    const same = new URL(url).origin === location.origin;
+    return remember(new Promise((done) => {
+      const probe = document.createElement(m.tagName === 'VIDEO' ? 'video' : 'audio'), end = (answer) => { clearTimeout(wait); probe.onloadedmetadata = probe.onerror = null; probe.removeAttribute('src'); probe.load(); remember(answer); done(answer); };
+      const wait = setTimeout(() => end('no'), 8000);
+      probe.crossOrigin = 'anonymous'; probe.preload = 'metadata'; probe.muted = true;
+      probe.onloadedmetadata = () => end(same ? 'take' : 'reload'); probe.onerror = () => end('no'); probe.src = url;
+    }));
   };
+  // Открываем тот же файл заново, на том же месте.
+  const reload = (m) => new Promise((done) => {
+    const url = address(m), at = m.currentTime, rate = m.playbackRate, endless = !isFinite(m.duration);
+    m.addEventListener('loadedmetadata', () => { if (!endless) m.currentTime = at; m.playbackRate = rate; m.play().catch(() => {}); done(); }, { once: true });
+    setTimeout(done, 8000); m.crossOrigin = 'anonymous'; m.src = url; m.load();
+  });
 
   // Один набор ручек на каждый AudioContext: узлы разных контекстов соединять нельзя.
   const rig = (ctx) => {
@@ -135,23 +152,31 @@
     if (!rigs.has(own)) rigs.set(own, rig(own));
     return true;
   };
+  const busy = new WeakSet();
   const start = async () => {
     for (const c of rigs.keys()) if (c.state === 'closed') rigs.delete(c);
     for (const [c, bus] of player.buses) if (!rigs.has(c) && c.state !== 'closed') {
       const r = rig(c); rigs.set(c, r); player.buses.cut(bus); player.buses.link(bus, r.input);
     }
+    for (const r of rigs.values()) r.apply();
+    // Выключенному или ровному пульту чужие плееры не нужны.
+    if (!state.on) return;
     let now = '';
-    const waiting = loose(), mine = waiting.filter((m) => !foreign(m));
-    if (waiting.length > mine.length) now = 'foreign';
-    if (mine.length) {
-      if (!(await wake())) now = 'click';
-      else for (const m of mine) try { if (!sources.has(m)) { player.buses.link(own.createMediaElementSource(m), rigs.get(own).input); sources.add(m); } } catch { now = 'busy'; }
+    for (const m of loose()) {
+      if (busy.has(m)) continue;
+      busy.add(m);
+      try {
+        const answer = await judge(m);
+        if (answer === 'no') { now = 'foreign'; continue; }
+        if (!(await wake())) { now = 'click'; continue; }
+        if (answer === 'reload') await reload(m);
+        if (!sources.has(m) && !player.taken(m)) { player.buses.link(own.createMediaElementSource(m), rigs.get(own).input); sources.add(m); }
+      } catch { now = 'busy'; } finally { busy.delete(m); }
     }
     trouble = now;
     for (const r of rigs.values()) r.apply();
   };
   document.addEventListener('pointerup', () => { if (state.on && trouble === 'click') start(); }, true);
-  document.addEventListener('playing', () => { if (state.on) start(); }, true);
 
   let quiet = 0;
   const report = () => {
@@ -166,11 +191,11 @@
 
   Object.defineProperty(document, KEY, { value: Object.freeze({
     set: (next, watch) => {
-      state = next;
+      state = next; player.share(next);
+      player.listen(state.on || rigs.size ? start : null);
       if (state.on || rigs.size) start();
-      clearInterval(timer); timer = 0;
-      // Показания нужны, только пока эквалайзер открыт. Новые плееры ищем реже.
-      if (watch) timer = setInterval(report, 250); else if (state.on) timer = setInterval(start, 2000);
+      // Показания нужны, только пока эквалайзер открыт.
+      clearInterval(timer); timer = watch ? setInterval(report, 250) : 0;
     },
     pad: async (n) => { if (n < 8 && !live().length) await wake(); const r = live()[0]; if (n < 8 && r) { r.apply(); r.pad(n); } },
   }) });

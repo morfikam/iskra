@@ -223,6 +223,7 @@ enum UiCommand {
     Mixer { open: bool },
     Mix { id: TabId, mix: Mix },
     MixPad { id: TabId, n: u8 },
+    MixScope { id: TabId, everywhere: bool },
     MixSeek { id: TabId, part: f64 },
     MixPlay { id: TabId },
     Ask { kind: String },
@@ -303,6 +304,8 @@ struct Tab {
     dark: bool,
     /// Эквалайзер, если его трогали.
     mix: Option<Mix>,
+    /// Ручки изменились, а страница об этом ещё не знает.
+    mix_stale: bool,
     /// Виден ли WebView сейчас: лишний раз движок не дёргаем.
     shown: bool,
     crashed: Option<Instant>,
@@ -413,6 +416,8 @@ struct MixerState<'a> {
     url: &'a str,
     art: &'a str,
     mix: Mix,
+    /// Ручки общие для всех сайтов.
+    everywhere: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -551,6 +556,7 @@ struct App {
     mixer: bool,
     /// Вкладка, с которой эквалайзер сейчас получает показания.
     mix_watch: Option<TabId>,
+    mix_at: Option<Instant>,
     /// Ждём от этой вкладки текст: что с ним делать и до какого времени.
     pick: Option<(TabId, String, Instant)>,
     /// Вопрос, который нужно вставить в чат, когда он откроется.
@@ -734,6 +740,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         split: None,
         mixer: false,
         mix_watch: None,
+        mix_at: None,
         pick: None,
         paste: None,
         probe: None,
@@ -1050,6 +1057,7 @@ impl App {
             asleep: false,
             dark: false,
             mix: None,
+            mix_stale: false,
             shown: false,
             crashed: None,
             blocked: 0,
@@ -1248,7 +1256,7 @@ impl App {
         if !self.mixer {
             return None;
         }
-        let sounding = |id: &TabId| self.tabs.iter().any(|t| t.id == *id && t.view.is_some() && (t.playing || t.mix.as_ref().is_some_and(|m| m.on)));
+        let sounding = |id: &TabId| self.tabs.iter().any(|t| t.id == *id && t.view.is_some() && t.playing);
         let pair = self.pair().map(|s| if s.left == self.active { s.right } else { s.left });
         [Some(self.active), pair, self.island].into_iter().flatten().find(sounding).or(self.current().filter(|t| t.view.is_some()).map(|t| t.id))
     }
@@ -1276,36 +1284,74 @@ impl App {
         }
     }
 
-    /// Настройки эквалайзера, сохранённые для сайта этой вкладки.
+    /// Какие ручки должны быть у сайта: свои, если выбраны, иначе общие.
+    fn mix_for(&self, host: &str) -> Mix {
+        self.store.data.own_mixes.get(host).unwrap_or(&self.store.data.last_mix).clone()
+    }
+
     fn restore_mix(&mut self, id: TabId) {
         let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return };
-        let mix = self.store.data.mixes.get(&address::host(&tab.url)).cloned();
-        let needed = mix.as_ref().is_some_and(|m| m.on) || self.mix_watch == Some(id);
+        let mix = self.mix_for(&address::host(&tab.url));
+        let needed = mix.on || self.mix_watch == Some(id);
         if let Some(tab) = self.tab_mut(id) {
-            tab.mix = mix;
+            (tab.mix, tab.mix_stale) = (Some(mix), false);
         }
         if needed {
             self.apply_mix(id);
         }
     }
 
-    /// Запоминает ручки для сайта. На новом сайте они встанут так же, но выключенными.
+    /// Запоминает ручки: для всех сайтов или только для этого, если у него свои.
     fn keep_mix(&mut self, id: TabId, mix: Mix) {
         let Some(host) = self.tabs.iter().find(|t| t.id == id).map(|t| address::host(&t.url)) else { return };
-        let same: Vec<TabId> = self.tabs.iter().filter(|t| t.id == id || (!host.is_empty() && address::host(&t.url) == host)).map(|t| t.id).collect();
-        for id in same {
-            if let Some(tab) = self.tab_mut(id) {
-                tab.mix = Some(mix.clone());
-            }
-            self.apply_mix(id);
+        if let Some(tab) = self.tab_mut(id) {
+            tab.mix = Some(mix.clone());
         }
-        // Громкость на нуле не запоминаем: потом непонятно, куда делся звук.
-        let mix = Mix { volume: if mix.volume < 0.05 { 1.0 } else { mix.volume }, ..mix };
-        if !host.is_empty() && (self.store.data.mixes.len() < 300 || self.store.data.mixes.contains_key(&host)) {
-            self.store.data.mixes.insert(host, mix.clone());
+        self.apply_mix(id);
+        // Громкость относится к вкладке: тихая музыка не должна приглушить всё остальное.
+        match self.store.data.own_mixes.get_mut(&host) {
+            Some(own) => *own = Mix { volume: if mix.volume < 0.05 { 1.0 } else { mix.volume }, ..mix },
+            None => self.store.data.last_mix = Mix { volume: 1.0, ..mix },
         }
-        self.store.data.last_mix = mix;
         self.store.save();
+        self.spread_mix(id);
+    }
+
+    /// Остальные вкладки получают новые ручки чуть позже, а спящие, когда их откроют.
+    fn spread_mix(&mut self, except: TabId) {
+        let ids: Vec<(TabId, Mix)> = self.tabs.iter().filter(|t| t.id != except).map(|t| (t.id, self.mix_for(&address::host(&t.url)))).collect();
+        for (id, mix) in ids {
+            let Some(tab) = self.tab_mut(id) else { continue };
+            let volume = tab.mix.as_ref().map_or(1.0, |m| m.volume);
+            tab.mix = Some(Mix { volume, ..mix });
+            tab.mix_stale = true;
+        }
+        self.mix_at = Some(Instant::now() + Duration::from_millis(400));
+    }
+
+    fn mix_scope(&mut self, id: TabId, everywhere: bool) {
+        let Some((host, mix)) = self.tabs.iter().find(|t| t.id == id).map(|t| (address::host(&t.url), t.mix.clone().unwrap_or_default())) else { return };
+        if host.is_empty() {
+            return;
+        }
+        if everywhere {
+            self.store.data.own_mixes.remove(&host);
+        } else {
+            self.store.data.own_mixes.insert(host, mix.clone());
+        }
+        self.keep_mix(id, mix);
+        self.sync();
+    }
+
+    /// Раздаёт отложенные ручки вкладкам, которые не спят.
+    fn flush_mix(&mut self) {
+        let ready: Vec<TabId> = self.tabs.iter().filter(|t| t.mix_stale && t.view.is_some() && !t.frozen && !t.loading).map(|t| t.id).collect();
+        for id in ready {
+            self.apply_mix(id);
+            if let Some(tab) = self.tab_mut(id) {
+                tab.mix_stale = false;
+            }
+        }
     }
 
     fn run(&self, id: TabId, script: &str) {
@@ -1656,12 +1702,17 @@ impl App {
             .with_back_forward_navigation_gestures(true)
             .with_initialization_script_for_main_only(
                 include_str!("inject.js")
+                    .replace("__SOUND__", include_str!("sound.js"))
                     .replace("__PARTS__", concat!(include_str!("youtube.js"), "\n", include_str!("hide.js"), "\n", include_str!("login.js")))
                     .replace("__FILL__", if id != AI && self.store.data.settings.fill_passwords { "true" } else { "false" })
                     .replace("__ADS__", &ads)
                     .replace("__TOKEN__", &token)
                     .replace("__LIGHT_VIDEO__", if self.store.data.settings.mode == "max" { "false" } else { "true" }),
                 true,
+            )
+            .with_initialization_script_for_main_only(
+                include_str!("frame.js").replace("__SOUND__", include_str!("sound.js")).replace("__MIXER__", include_str!("mixer.js")),
+                false,
             )
             .with_ipc_handler(move |request| {
                 if let Some(what) = request.body().strip_prefix(token.as_str()) {
@@ -1800,7 +1851,7 @@ impl App {
     fn deadline(&self) -> Option<Instant> {
         let monitor = self.monitor.as_ref().and_then(|m| m.next);
         let island = self.island_open.as_ref().and_then(|o| o.next);
-        [self.policy_at, self.save_at, self.cover_at, self.audio_at, self.probe_at, self.update_at, monitor, island].into_iter().flatten().min()
+        [self.policy_at, self.save_at, self.cover_at, self.audio_at, self.probe_at, self.update_at, self.mix_at, monitor, island].into_iter().flatten().min()
     }
 
     /// Вызывается один раз после пачки событий, сколько бы их ни пришло.
@@ -1811,6 +1862,10 @@ impl App {
             self.cover_at = None;
             let cover = native::fullscreen_app(&self.window);
             self.set_cover(cover);
+        }
+        if due(self.mix_at) {
+            self.mix_at = None;
+            self.flush_mix();
         }
         if due(self.update_at) {
             self.update_at = Some(now + Duration::from_secs(12 * 3600));
@@ -2523,6 +2578,9 @@ impl App {
                 let _ = view.set_visible(show);
                 tab.shown = show;
                 if show {
+                    if tab.mix_stale {
+                        self.mix_at.get_or_insert(Instant::now() + Duration::from_millis(200));
+                    }
                     tab.frozen = false;
                 }
                 // Островок открывают часто, сбрасывать кэш видео каждый раз незачем.
@@ -2717,7 +2775,8 @@ impl App {
                     title: if t.track.title.is_empty() { t.title.clone() } else { t.track.title.clone() },
                     url: &t.url,
                     art: &t.track.art,
-                    mix: t.mix.clone().unwrap_or_else(|| Mix { on: false, ..self.store.data.last_mix.clone() }),
+                    mix: t.mix.clone().unwrap_or_else(|| self.mix_for(&address::host(&t.url))),
+                    everywhere: !self.store.data.own_mixes.contains_key(&address::host(&t.url)),
                 }),
             },
         );
@@ -3391,6 +3450,7 @@ impl App {
             UiCommand::Mix { id, mix } => {
                 self.keep_mix(id, mix);
             }
+            UiCommand::MixScope { id, everywhere } => self.mix_scope(id, everywhere),
             UiCommand::MixPad { id, n } => {
                 self.apply_mix(id);
                 self.run(id, &format!("document[Symbol.for('iskra.mixer')]?.pad({n})"));

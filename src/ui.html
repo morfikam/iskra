@@ -256,15 +256,16 @@ tr.sys td{color:var(--dim)}
 /* Эквалайзер */
 #dock{position:absolute;left:var(--edge);right:var(--edge);bottom:var(--edge);height:calc(var(--dock) - 6px);display:flex;align-items:stretch;justify-content:space-between;gap:22px;padding:16px 46px 16px 18px;background:var(--bar);border-radius:calc(10px*var(--k,1));overflow:hidden}
 #mhead{flex:0 1 210px;min-width:150px;display:flex;flex-direction:column;gap:3px}
-#mart{width:38px;height:38px;border-radius:calc(9px*var(--k,1));background:var(--field) center/cover;margin-bottom:5px;display:grid;place-items:center}
+#mart{width:30px;height:30px;border-radius:calc(9px*var(--k,1));background:var(--field) center/cover;margin-bottom:5px;display:grid;place-items:center}
 #mhead b,#msite{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mhead b{font-weight:600}
 #msite{color:var(--dim);font-size:12px}
 #msite.warn{color:#ff8f6b;white-space:normal;line-height:1.3}
 [data-theme=light] #msite.warn{color:#a8380b}
 #mon{display:flex;align-items:center;gap:10px;margin-top:auto}
-#mpre{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px}
-#mpre button{height:23px;font-size:12px;background:var(--field)}
+#mscope{align-self:flex-start;height:20px;padding:0 6px;margin:3px 0 0 -6px;font-size:12px;color:var(--hot)}
+#mpre{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-top:4px}
+#mpre button{height:21px;font-size:12px;background:var(--field)}
 #mpre button:hover{background:var(--line)}
 #mfade{display:flex;gap:6px;align-items:stretch;flex:none}
 #mvol{position:relative;width:34px;cursor:ns-resize;touch-action:none;background:linear-gradient(var(--line) 0 0) center/4px 100% no-repeat;border-radius:calc(8px*var(--k,1))}
@@ -388,7 +389,7 @@ tr.sys td{color:var(--dim)}
 <div class="set" style="margin-top:22px"><div>Приватное окно<small>После закрытия не остаётся ни истории, ни входов на сайты. Скачанные файлы останутся. Провайдер и сайты всё равно видят твой адрес</small></div><button class="act" id="pprivate">Открыть</button></div></div></main>
 <div id="sline" hidden></div><div id="divide" hidden title="Потяни, чтобы изменить ширину. Двойной щелчок делит поровну"></div>
 <section id="dock" hidden aria-label="Эквалайзер">
-<div id="mhead"><div id="mart"></div><b id="mname"></b><span id="msite"></span><label id="mon"><input type="checkbox" class="sw" id="mixon">Эффекты</label><div id="mpre"></div></div>
+<div id="mhead"><div id="mart"></div><b id="mname"></b><span id="msite"></span><label id="mon"><input type="checkbox" class="sw" id="mixon">Включён</label><button id="mscope"></button><div id="mpre"></div></div>
 <div id="mfade"><div id="mvol" role="slider" tabindex="0" aria-label="Громкость" aria-valuemin="0" aria-valuemax="100" title="Громкость вкладки"><i></i></div><i id="mlev"></i></div>
 <div id="mknobs"></div>
 <div id="disc" role="slider" tabindex="0" aria-label="Место в треке" aria-valuemin="0" aria-valuemax="100"><div id="plate"></div><button id="mplay" aria-label="Пауза или продолжить"></button></div>
@@ -1050,13 +1051,15 @@ function drawMixer() {
   const m = state.mixer; $('dock').hidden = !state.frame.dock; $('mixb').classList.toggle('on', !!state.frame.dock || state.mixed); $('mixb').title = state.mixed ? 'Эквалайзер. На этой вкладке включён' : 'Эквалайзер';
   if (!state.frame.dock) { mix = null; mixKey = ''; $('plate').classList.remove('spin'); return; }
   $('dock').inert = !m;
-  if (!m) { mix = null; mixKey = ''; $('mname').textContent = 'Нет страницы со звуком'; $('msite').textContent = 'Открой музыку или видео'; $('msite').className = ''; $('mart').replaceChildren(); $('mart').style.backgroundImage = ''; return; }
+  if (!m) { mix = null; mixKey = ''; $('mscope').hidden = true; $('mname').textContent = 'Нет страницы со звуком'; $('msite').textContent = 'Открой музыку или видео'; $('msite').className = ''; $('mart').replaceChildren(); $('mart').style.backgroundImage = ''; return; }
   if (!mix || mixKey !== '' + m.id || !(mixHeld || mixTimer)) mix = { ...m.mix };
   mixKey = '' + m.id; $('mname').textContent = $('mname').title = m.title || host(m.url);
   if (!$('msite').classList.contains('warn')) $('msite').textContent = host(m.url);
   if (mixArt !== m.art + m.url) { mixArt = m.art + m.url; const a = /^https?:/.test(m.art) ? `url("${encodeURI(decodeURI(m.art)).replace(/["\\)]/g, encodeURIComponent)}")` : ''; $('mart').style.backgroundImage = a; $('mart').replaceChildren(...(a ? [] : [icon(m.url)])); }
+  $('mscope').textContent = m.everywhere ? 'На всех сайтах' : 'Только ' + host(m.url); $('mscope').title = m.everywhere ? 'Нажми, чтобы настроить этот сайт отдельно' : 'Нажми, чтобы вернуть общие настройки для всех сайтов'; $('mscope').hidden = false;
   paintMix();
 }
+$('mscope').onclick = () => state.mixer && send('mixScope', { id: state.mixer.id, everywhere: !state.mixer.everywhere });
 const troubles = { foreign: 'Этот сайт не разрешает менять звук', busy: 'Сайт сам занял звук, поменять его нельзя', click: 'Щёлкни один раз по странице, и звук подключится', silent: 'Звук пропал: сайт не разрешает его менять. Обнови страницу' };
 window.setMix = (x) => {
   if (!state || !state.mixer) return;

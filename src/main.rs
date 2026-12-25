@@ -2021,9 +2021,15 @@ impl App {
                 rest = other;
             }
         }
-        // Слева закреплённые вкладки, за ними закреплённые группы. Порядок внутри не меняется.
+        // Слева маленькие группы, за ними остальные группы, закреплённые вкладки и обычные.
+        // Порядок внутри не меняется.
         let small: Vec<u32> = self.store.data.groups.iter().filter(|g| g.pinned).map(|g| g.id).collect();
-        self.tabs.sort_by_key(|t| if t.pinned { 0 } else if t.group.is_some_and(|g| small.contains(&g)) { 1 } else { 2 });
+        self.tabs.sort_by_key(|t| match t.group {
+            Some(g) if small.contains(&g) => 0,
+            Some(_) => 1,
+            None if t.pinned => 2,
+            None => 3,
+        });
         let tabs = &self.tabs;
         self.store.data.groups.retain(|g| tabs.iter().any(|t| t.group == Some(g.id)));
     }

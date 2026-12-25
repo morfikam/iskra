@@ -21,6 +21,9 @@ pub struct Page {
     /// Группа, только у вкладок сессии.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<u32>,
+    /// Закреплена, только у вкладок сессии.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -30,6 +33,9 @@ pub struct Group {
     /// Номер цвета из палитры интерфейса.
     pub color: u8,
     pub collapsed: bool,
+    /// Стоит слева и занимает мало места.
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -250,7 +256,7 @@ impl Store {
                     last.title = title.into();
                 }
             }
-            _ => self.data.history.push(Page { url: url.into(), title: title.into(), at, group: None }),
+            _ => self.data.history.push(Page { url: url.into(), title: title.into(), at, group: None, pinned: false }),
         }
         let extra = self.data.history.len().saturating_sub(HISTORY_LIMIT);
         self.data.history.drain(..extra);
@@ -287,7 +293,7 @@ impl Store {
         let before = known.len();
         for (url, title) in pages {
             if known.insert(url.clone()) {
-                self.data.bookmarks.push(Page { url, title, at: now(), group: None });
+                self.data.bookmarks.push(Page { url, title, at: now(), group: None, pinned: false });
             }
         }
         known.len() - before
@@ -297,7 +303,7 @@ impl Store {
         if self.is_bookmarked(url) {
             self.data.bookmarks.retain(|p| p.url != url);
         } else {
-            self.data.bookmarks.push(Page { url: url.into(), title: title.into(), at: now(), group: None });
+            self.data.bookmarks.push(Page { url: url.into(), title: title.into(), at: now(), group: None, pinned: false });
         }
     }
 }

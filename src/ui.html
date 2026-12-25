@@ -42,6 +42,13 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 @container (max-width:50px){.tab:not(.on) .x{display:none!important}}
 .chip{flex:none;align-self:center;height:24px;max-width:150px;padding:0 9px;border-radius:calc(8px*var(--k,1));background:var(--g);color:#101214;font-weight:620;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
 .chip:hover{background:color-mix(in srgb,var(--g) 85%,#fff)!important}
+.tab.pin{width:36px;min-width:36px;flex:0 0 36px;padding:0;justify-content:center}
+.tab.pin.on{min-width:36px;flex-shrink:0}
+.tab.pin .name,.tab.pin .x{display:none!important}
+.tab.pin .ico{width:18px;height:18px}.tab.pin .ico img{width:18px;height:18px}
+.chip.pin{width:26px;height:26px;padding:0;justify-content:center;font-size:13px;font-weight:700;overflow:visible;margin:0 2px}
+.chip.pin.open{box-shadow:0 0 0 2px var(--bg),0 0 0 3.500px var(--g)}
+.chip.pin:has(input){width:auto;padding:0 9px}
 .chip:empty{width:14px;height:14px;padding:0;border-radius:50%}
 .chip input{width:104px;border:0;background:none;color:#101214;font:inherit;outline:0;padding:0}
 .tab[style]{box-shadow:inset 0 -2px var(--g)}
@@ -110,10 +117,12 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 [data-layout=two] #acts{grid-area:2/4;padding-right:8px;justify-self:end}
 [data-layout=two] #top{grid-template-columns:auto 1fr auto auto}
 [data-layout=side] #strip{position:absolute;top:50px;left:0;width:232px;height:calc(100vh - 56px);flex-direction:column;align-items:stretch;padding:0 8px 0 6px;overflow:hidden auto}
-[data-layout=side] #tabs{flex-direction:column;gap:2px;overflow:visible}
+[data-layout=side] #tabs{flex-flow:row wrap;gap:2px;overflow:visible}
 [data-layout=side] .chip{align-self:flex-start;margin:6px 0 2px 4px}
 [data-layout=side] .tab[style]{box-shadow:inset 2px 0 var(--g)}
-[data-layout=side] .tab{width:auto;flex:none;height:34px}
+[data-layout=side] .tab{width:auto;flex:1 0 100%;height:34px}
+[data-layout=side] .tab.pin{flex:0 0 36px}
+[data-layout=side] .chip.pin{margin:0 3px;align-self:center}
 [data-layout=side] #add{width:100%;height:34px;display:flex;align-items:center;gap:8px;padding:0 9px;color:var(--dim)}
 [data-layout=side] #add::after{content:"Новая вкладка"}
 [data-layout=side] #nav{width:222px}
@@ -444,8 +453,9 @@ function drawChip(g) {
     c.oncontextmenu = (e) => { e.preventDefault(); send('groupMenu', { id: g.id }); };
   }
   c.style.setProperty('--g', palette[g.color % palette.length]);
-  if (!c.querySelector('input')) c.textContent = g.name + (g.collapsed ? (g.name ? ' · ' : '') + state.tabs.filter((t) => t.group === g.id).length : '');
-  c.title = g.collapsed ? 'Развернуть группу' : 'Свернуть группу. Правая кнопка: меню';
+  const small = g.pinned, count = state.tabs.filter((t) => t.group === g.id).length; c.className = 'chip' + (small ? ' pin' + (g.collapsed ? '' : ' open') : '');
+  if (!c.querySelector('input')) c.textContent = small ? ([...(g.name.trim() || String(count))][0] || '').toUpperCase() : g.name + (g.collapsed ? (g.name ? ' · ' : '') + state.tabs.filter((t) => t.group === g.id).length : '');
+  c.title = (small ? (g.name || 'Группа') + ', вкладок: ' + count + '\n' : '') + (g.collapsed ? 'Развернуть группу' : 'Свернуть группу. Правая кнопка: меню');
   return c;
 }
 window.nameGroup = (id) => {
@@ -472,8 +482,9 @@ function drawTab(t) {
       tabNodes.set(t.id, n);
     }
     n.className = 'tab' + (t.id === state.active ? ' on' : '') + (t.loading ? ' busy' : '') + (t.asleep ? ' zz' : '');
+    const own = state.groups.find((x) => x.id === t.group), tiny = t.pinned || (own && own.pinned); n.classList.toggle('pin', !!tiny);
     n.setAttribute('aria-selected', t.id === state.active);
-    n.name.textContent = label(t); n.title = (t.title ? t.title + '\n' : '') + t.url + (t.asleep ? '\nСпит, память свободна' : '');
+    n.name.textContent = label(t); n.title = (t.pinned ? 'Закреплена\n' : '') + (t.title ? t.title + '\n' : '') + t.url + (t.asleep ? '\nСпит, память свободна' : '');
     const key = host(t.url);
     if (n.key !== key) { n.key = key; const f = icon(t.url); n.ico.replaceWith(f); n.ico = f; }
     const g = state.groups.find((x) => x.id === t.group);
@@ -751,7 +762,7 @@ const actions = () => {
     ['Режим чтения', 'читать статья текст', key('reader'), 'F9'], [state.dark ? 'Обычный вид сайта' : 'Тёмный вид сайта', 'темный ночь светлый', () => send('darkSite')], ['Перевести страницу', 'перевод язык', () => send('translate')],
     ['Обновить страницу', 'перезагрузить', () => send('reload'), 'Ctrl+R'], ['Добавить в закладки', 'сохранить убрать звезда', key('bookmark'), 'Ctrl+D'],
     [state.blocking ? 'Выключить блокировку рекламы на сайте' : 'Включить блокировку рекламы на сайте', 'щит адблок', () => send('toggleSite')], [v.vpn ? 'Выключить VPN' : 'Включить VPN', 'впн warp прокси', () => send('vpn')],
-    ['Панель ИИ', 'спросить чат нейросеть', key('ai'), 'Ctrl+K'], ['Две страницы рядом', 'разделить экран сплит split', key('split'), 'F8'], ['Эквалайзер', 'басы звук громкость диджей dj эффекты', () => send('mixer', { open: true })],
+    ['Панель ИИ', 'спросить чат нейросеть', key('ai'), 'Ctrl+K'], [state.tabs.find((t) => t.id === state.active)?.pinned ? 'Открепить вкладку' : 'Закрепить вкладку', 'пин pin', key('pin')], ['Две страницы рядом', 'разделить экран сплит split', key('split'), 'F8'], ['Эквалайзер', 'басы звук громкость диджей dj эффекты', () => send('mixer', { open: true })],
     ['Объяснить выделенное', 'ии текст', () => send('ask', { kind: 'explain' })], ['Пересказать выделенное или страницу', 'ии текст кратко', () => send('ask', { kind: 'retell' })], ['Перевести выделенное', 'ии текст', () => send('ask', { kind: 'translate' })],
     ['Картинки и видео страницы', 'скачать файлы фото', panel('files')], ['Проверить обновления', 'новая версия апдейт', () => send('updateCheck')], ['Приватное окно', 'инкогнито', () => send('private'), 'Ctrl+Shift+N'], ['Профили', 'аккаунты учеба личное', panel('profiles')],
     ...state.profiles.filter((x) => state.private || x.id !== state.profile?.id).map((x) => ['Профиль: ' + x.name, 'открыть окно', () => send('openProfile', { id: x.id })]),

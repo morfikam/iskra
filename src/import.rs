@@ -148,7 +148,7 @@ mod sqlite {
                     }
                     // Chromium считает микросекунды с 1601 года.
                     let at = ((api.int64)(statement, 2) / 1_000_000 - 11_644_473_600).max(0) as u64;
-                    pages.push(Page { url: text(0), title: text(1), at, group: None });
+                    pages.push(Page { url: text(0), title: text(1), at, group: None, pinned: false });
                 }
             }
             (api.finalize)(statement);

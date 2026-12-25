@@ -267,6 +267,8 @@ pub enum MenuItem {
 struct Tab {
     id: TabId,
     group: Option<u32>,
+    /// Закреплена слева. Случайно такую вкладку не закрыть.
+    pinned: bool,
     /// Нет WebView, пока вкладка пустая или восстановлена, но ещё не открывалась.
     view: Option<WebView>,
     url: String,
@@ -337,11 +339,12 @@ struct TabState<'a> {
     loading: bool,
     asleep: bool,
     group: Option<u32>,
+    pinned: bool,
 }
 
 impl<'a> TabState<'a> {
     fn of(tab: &'a Tab) -> Self {
-        Self { id: tab.id, url: &tab.url, title: &tab.title, loading: tab.loading, asleep: tab.asleep, group: tab.group }
+        Self { id: tab.id, url: &tab.url, title: &tab.title, loading: tab.loading, asleep: tab.asleep, group: tab.group, pinned: tab.pinned }
     }
 }
 
@@ -985,7 +988,8 @@ impl App {
             let id = self.add_tab(page.url, page.title);
             let known = page.group.filter(|g| self.store.data.groups.iter().any(|x| x.id == *g));
             if let Some(tab) = self.tab_mut(id) {
-                tab.group = known;
+                tab.pinned = page.pinned;
+                tab.group = known.filter(|_| !page.pinned);
             }
         }
         self.regroup();
@@ -1021,6 +1025,7 @@ impl App {
         self.tabs.push(Tab {
             id,
             group: None,
+            pinned: false,
             view: None,
             url,
             title,
@@ -1062,6 +1067,8 @@ impl App {
             let mut tab = self.tabs.pop().unwrap();
             tab.group = self.tabs[current].group;
             self.tabs.insert(current + 1, tab);
+            // Закреплённые остаются слева.
+            self.regroup();
         }
         self.select(id);
     }
@@ -1108,8 +1115,25 @@ impl App {
         self.focus_page();
     }
 
+    /// Куда перейти, когда текущая вкладка исчезла: сначала сосед из той же группы, потом
+    /// ближайшая обычная вкладка. В чужую группу и на закреплённую сама Искра не переходит.
+    fn neighbour(&self, index: usize, group: Option<u32>) -> Option<TabId> {
+        let nearest = |fits: &dyn Fn(&Tab) -> bool| {
+            let all = self.tabs.iter().enumerate().filter(|(_, t)| fits(t));
+            all.min_by_key(|(i, _)| if *i >= index { 2 * (i - index) } else { 2 * (index - i) - 1 }).map(|(_, t)| t.id)
+        };
+        group.and_then(|g| nearest(&|t| t.group == Some(g))).or_else(|| nearest(&|t| t.group.is_none() && !t.pinned))
+    }
+
     fn close(&mut self, id: TabId) {
         let Some(index) = self.index(id) else { return };
+        // Последнюю пустую вкладку закрывать незачем: вместо неё появилась бы такая же.
+        if self.tabs[index].url.is_empty() && self.tabs.len() > 1 && id == self.active && self.split.is_none() {
+            let lonely = !self.tabs.iter().any(|t| t.id != id && t.group.is_none() && !t.pinned);
+            if lonely {
+                return;
+            }
+        }
         let tab = self.tabs.remove(index);
         self.regroup();
         // Вторая страница остаётся на весь экран.
@@ -1124,8 +1148,10 @@ impl App {
             return; // Цикл событий увидит, что вкладок нет, и закроет окно.
         }
         if id == self.active {
-            let next = partner.unwrap_or(self.tabs[index.min(self.tabs.len() - 1)].id);
-            self.select(next);
+            match partner.or_else(|| self.neighbour(index, tab.group)) {
+                Some(next) => self.select(next),
+                None => self.new_tab(),
+            }
         } else {
             self.layout();
             self.sync();
@@ -1907,6 +1933,9 @@ impl App {
                 rest = other;
             }
         }
+        // Слева закреплённые вкладки, за ними закреплённые группы. Порядок внутри не меняется.
+        let small: Vec<u32> = self.store.data.groups.iter().filter(|g| g.pinned).map(|g| g.id).collect();
+        self.tabs.sort_by_key(|t| if t.pinned { 0 } else if t.group.is_some_and(|g| small.contains(&g)) { 1 } else { 2 });
         let tabs = &self.tabs;
         self.store.data.groups.retain(|g| tabs.iter().any(|t| t.group == Some(g.id)));
     }
@@ -1914,10 +1943,46 @@ impl App {
     fn set_group(&mut self, ids: &[TabId], group: Option<u32>) {
         for tab in self.tabs.iter_mut().filter(|t| ids.contains(&t.id)) {
             tab.group = group;
+            tab.pinned &= group.is_none();
         }
         self.regroup();
         self.store.save();
         self.sync();
+    }
+
+    fn toggle_pin(&mut self, id: TabId) {
+        if let Some(tab) = self.tab_mut(id) {
+            if tab.url.is_empty() {
+                return self.notice("Сначала открой на вкладке сайт");
+            }
+            tab.pinned = !tab.pinned;
+            tab.group = None;
+        }
+        self.regroup();
+        self.store.save();
+        self.sync();
+    }
+
+    fn toggle_group_pin(&mut self, id: u32) {
+        if let Some(group) = self.store.data.groups.iter_mut().find(|g| g.id == id) {
+            group.pinned = !group.pinned;
+        }
+        self.regroup();
+        self.store.save();
+        self.sync();
+    }
+
+    /// Закреплена сама или вместе с группой: «Закрыть остальные» её не трогает.
+    fn is_kept(&self, tab: &Tab) -> bool {
+        tab.pinned || self.store.data.groups.iter().any(|g| g.pinned && Some(g.id) == tab.group)
+    }
+
+    /// Закрывает вкладку по крестику, колёсику или Ctrl+W.
+    fn close_by_hand(&mut self, id: TabId) {
+        if self.tabs.iter().any(|t| t.id == id && t.pinned) {
+            return self.notice("Вкладка закреплена. Закрыть или открепить её можно правой кнопкой");
+        }
+        self.close(id);
     }
 
     fn new_group(&mut self, ids: &[TabId], name: String) {
@@ -1926,7 +1991,7 @@ impl App {
         // Берём цвет, которого ещё нет.
         let color = (0..COLORS.len() as u8).find(|c| groups.iter().all(|g| g.color != *c)).unwrap_or(id as u8 % COLORS.len() as u8);
         let ask = name.is_empty();
-        groups.push(Group { id, name, color, collapsed: false });
+        groups.push(Group { id, name, color, collapsed: false, pinned: false });
         self.set_group(ids, Some(id));
         if ask {
             self.want_name = Some(id);
@@ -1939,11 +2004,8 @@ impl App {
         let collapsed = group.collapsed;
         self.store.save();
         if collapsed && self.current().is_some_and(|t| t.group == Some(id)) {
-            // Текущая вкладка спряталась, показываем соседнюю.
-            let visible = |t: &&Tab| {
-                t.group.is_none_or(|g| g != id && self.store.data.groups.iter().any(|x| x.id == g && !x.collapsed))
-            };
-            match self.tabs.iter().find(visible).map(|t| t.id) {
+            // Текущая вкладка спряталась, показываем обычную.
+            match self.neighbour(self.index(self.active).unwrap_or(0), None) {
                 Some(next) => self.select(next),
                 None => self.new_tab(),
             }
@@ -1954,13 +2016,14 @@ impl App {
     fn tab_menu(&mut self, id: TabId) {
         use MenuItem::*;
         let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return };
-        let (url, group, host) = (tab.url.clone(), tab.group, address::host(&tab.url));
+        let (url, group, host, pinned) = (tab.url.clone(), tab.group, address::host(&tab.url), tab.pinned);
         let mut into = vec![Item(1, "Новая группа".into())];
         into.extend(self.store.data.groups.iter().filter(|g| Some(g.id) != group).map(|g| Item(1000 + g.id, group_name(g))));
         let mut items = vec![];
         if !url.is_empty() {
             let awake = self.store.data.settings.keep_awake.contains(&host);
             items.extend([
+                Item(10, if pinned { "Открепить" } else { "Закрепить" }.into()),
                 Item(2, "Дублировать".into()),
                 Item(3, if awake { "Разрешить усыплять сайт" } else { "Не усыплять сайт" }.into()),
                 Line,
@@ -1987,17 +2050,19 @@ impl App {
             6 => self.close(id),
             7 => {
                 self.select(id);
-                self.close_where(|t| t.id != id);
+                let gone: Vec<TabId> = self.tabs.iter().filter(|t| t.id != id && !self.is_kept(t)).map(|t| t.id).collect();
+                self.close_where(|t| gone.contains(&t.id));
             }
             8 => {
                 let from = self.index(id).unwrap_or(usize::MAX);
-                let right: Vec<TabId> = self.tabs.iter().skip(from + 1).map(|t| t.id).collect();
+                let right: Vec<TabId> = self.tabs.iter().skip(from + 1).filter(|t| !self.is_kept(t)).map(|t| t.id).collect();
                 if right.contains(&self.active) {
                     self.select(id);
                 }
                 self.close_where(|t| right.contains(&t.id));
             }
             9 => self.open_split(Some(id)),
+            10 => self.toggle_pin(id),
             other => self.set_group(&[id], Some(other - 1000)),
         }
     }
@@ -2005,8 +2070,10 @@ impl App {
     fn group_menu(&mut self, id: u32) {
         use MenuItem::*;
         let colors = COLORS.iter().enumerate().map(|(i, c)| Item(100 + i as u32, c.to_string())).collect();
+        let pinned = self.store.data.groups.iter().any(|g| g.id == id && g.pinned);
         let items = [
             Item(1, "Переименовать".into()),
+            Item(4, if pinned { "Открепить группу" } else { "Закрепить и уменьшить" }.into()),
             Sub("Цвет".into(), colors),
             Line,
             Item(2, "Разгруппировать".into()),
@@ -2016,9 +2083,10 @@ impl App {
         match native::menu(&self.window, &items) {
             Some(1) => self.want_name = Some(id),
             Some(2) => self.set_group(&members, None),
+            Some(4) => self.toggle_group_pin(id),
             Some(3) => {
                 if members.contains(&self.active) {
-                    match self.tabs.iter().find(|t| t.group != Some(id)).map(|t| t.id) {
+                    match self.neighbour(self.index(self.active).unwrap_or(0), None) {
                         Some(next) => self.select(next),
                         None => self.new_tab(),
                     }
@@ -2664,7 +2732,7 @@ impl App {
         self.store.data.active = open.iter().position(|t| t.id == self.active).unwrap_or(open.len());
         self.store.data.session = open
             .iter()
-            .map(|t| Page { url: t.url.clone(), title: t.title.clone(), at: 0, group: t.group })
+            .map(|t| Page { url: t.url.clone(), title: t.title.clone(), at: 0, group: t.group, pinned: t.pinned })
             .collect();
         self.store.save();
     }
@@ -3088,7 +3156,7 @@ impl App {
             UiCommand::Go { text } => self.go(&text),
             UiCommand::Open { url } => self.open_tab(url),
             UiCommand::NewTab => self.new_tab(),
-            UiCommand::CloseTab { id } => self.close(id),
+            UiCommand::CloseTab { id } => self.close_by_hand(id),
             UiCommand::SelectTab { id } => self.select(id),
             UiCommand::CloseEmpty => {
                 // Текущую не трогаем, чтобы открытая панель не закрылась под рукой.
@@ -3222,7 +3290,8 @@ impl App {
             }
             UiCommand::CloseOthers => {
                 let active = self.active;
-                self.close_where(|t| t.id != active);
+                let gone: Vec<TabId> = self.tabs.iter().filter(|t| t.id != active && !self.is_kept(t)).map(|t| t.id).collect();
+                self.close_where(|t| gone.contains(&t.id));
             }
             UiCommand::GroupSite => {
                 let host = self.current().map(|t| address::host(&t.url)).unwrap_or_default();
@@ -3484,7 +3553,8 @@ impl App {
         let view = self.current().and_then(|t| t.view.as_ref());
         match what {
             "new" => self.new_tab(),
-            "close" => self.close(self.active),
+            "close" => self.close_by_hand(self.active),
+            "pin" => self.toggle_pin(self.active),
             "reopen" => {
                 if let Some(url) = self.closed.pop() {
                     self.open_tab(url);

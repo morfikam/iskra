@@ -277,9 +277,20 @@ fn rename_links(folders: &[PathBuf]) -> bool {
     any
 }
 
+/// Имя, под которым Windows знает приложение из Microsoft Store. `None`: браузер поставлен обычным способом.
+pub fn store_id() -> Option<String> {
+    use windows::{core::PWSTR, Win32::Storage::Packaging::Appx::GetCurrentPackageFamilyName};
+    let (mut name, mut length) = ([0u16; 256], 256u32);
+    let result = unsafe { GetCurrentPackageFamilyName(&mut length, Some(PWSTR(name.as_mut_ptr()))) };
+    // `App` это имя программы внутри пакета, оно задано в `store/AppxManifest.xml`.
+    (result.is_ok() && length > 1).then(|| format!("{}!App", String::from_utf16_lossy(&name[..length as usize - 1])))
+}
+
 /// Открывает настройки Windows, где выбирают браузер по умолчанию.
 pub fn choose_default() {
-    let _ = std::process::Command::new("explorer.exe").arg("ms-settings:defaultapps?registeredAppUser=Iskra").spawn();
+    // Приложение из Microsoft Store Windows знает по другому имени.
+    let who = store_id().map_or("registeredAppUser=Iskra".into(), |id| format!("registeredAUMID={id}"));
+    let _ = std::process::Command::new("explorer.exe").arg(format!("ms-settings:defaultapps?{who}")).spawn();
 }
 
 /// Открывает папку и выделяет в ней файл. Сам файл не запускает.
@@ -874,6 +885,11 @@ mod tests {
         assert_eq!(std::fs::read_to_string(a.join("Qenix.lnk")).unwrap(), "x");
         assert_eq!(std::fs::read_to_string(b.join("Qenix.lnk")).unwrap(), "новый");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn ordinary_program_is_not_from_store() {
+        assert_eq!(store_id(), None);
     }
 
     #[test]

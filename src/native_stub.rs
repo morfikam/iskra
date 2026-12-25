@@ -32,6 +32,9 @@ pub fn download(url: &str, file: &Path) -> bool {
 }
 pub fn note_version(_: &str) {}
 pub fn rename_old() {}
+pub fn store_id() -> Option<String> {
+    None
+}
 pub fn choose_default() {}
 pub fn reveal(file: &Path) {
     eprintln!("показать в папке: {}", file.display());

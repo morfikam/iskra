@@ -595,7 +595,8 @@ fn main() {
 fn data_dir() -> PathBuf {
     std::env::var_os("ISKRA_DATA")
         .map(PathBuf::from)
-        .or_else(|| dirs::data_local_dir().map(|d| d.join("Iskra")))
+        // У версии из Store своя папка: Windows хранит её отдельно, и две копии не мешают друг другу.
+        .or_else(|| dirs::data_local_dir().map(|d| d.join(if native::store_id().is_some() { "Qenix" } else { "Iskra" })))
         .unwrap_or_else(|| PathBuf::from("iskra-data"))
 }
 
@@ -747,7 +748,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         probe_at: None,
         net: Net { state: "off", ..Default::default() },
         fresh: Fresh::default(),
-        installed: update::installed(),
+        installed: update::installed() || native::store_id().is_some(),
         discord: None,
         song: None,
         discord_state: None,

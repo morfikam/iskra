@@ -1,4 +1,5 @@
-//! Обновление Искры: из релизов на GitHub или из скачанного архива.
+//! Обновление Искры: из ветки `updates` проекта на GitHub или из скачанного архива.
+//! В ветке лежат `latest.json` и архив `iskra-<версия>.zip`.
 //! Работающую программу Windows не даёт перезаписать, но даёт переименовать, на этом всё и держится.
 
 use serde::Serialize;
@@ -12,7 +13,6 @@ use std::{
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Откуда берутся обновления, если в настройках не вписано другое.
 const HOME: &str = "morfikam/iskra";
-const ARCHIVE: &str = "iskra-browser.zip";
 /// Что заменяем. Остальное из архива (исходники) для работы не нужно.
 const FILES: [&str; 4] = ["WebView2Loader.dll", "iskra-bench.exe", "README.md", "iskra.exe"];
 const LIMIT: u64 = 200 << 20;
@@ -34,12 +34,12 @@ pub fn exe() -> Option<PathBuf> {
 #[derive(Clone, Serialize, Debug, PartialEq)]
 pub struct Found {
     pub version: String,
-    /// Что изменилось, со страницы релиза.
+    /// Что изменилось.
     pub notes: String,
     #[serde(skip)]
     pub url: String,
     #[serde(skip)]
-    pub sha256: Option<String>,
+    pub sha256: String,
 }
 
 /// Принимает `ник/проект` или ссылку на GitHub.
@@ -64,35 +64,32 @@ pub fn is_newer(version: &str, than: &str) -> bool {
     matches!((numbers(version), numbers(than)), (Some(a), Some(b)) if a > b)
 }
 
-/// Разбирает ответ GitHub о последнем релизе. Ошибка: это вообще не такой ответ.
-fn parse(json: &str, repository: &str) -> Result<Option<Found>, ()> {
-    let data: serde_json::Value = serde_json::from_str(json).map_err(|_| ())?;
-    let tag = data["tag_name"].as_str().ok_or(())?;
-    if !is_newer(tag, VERSION) {
-        return Ok(None);
-    }
-    let Some(file) = data["assets"].as_array().and_then(|a| a.iter().find(|f| f["name"] == ARCHIVE)) else { return Ok(None) };
-    let url = file["browser_download_url"].as_str().unwrap_or_default();
-    // Чужую ссылку не берём, даже если она оказалась в ответе.
-    let home = format!("https://github.com/{repository}/releases/download/");
-    if !url.get(..home.len()).is_some_and(|start| start.eq_ignore_ascii_case(&home)) {
-        return Err(());
-    }
-    Ok(Some(Found {
-        version: tag.trim_start_matches(['v', 'V']).into(),
-        notes: data["body"].as_str().unwrap_or_default().trim().chars().take(600).collect(),
-        url: url.into(),
-        sha256: file["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_lowercase),
-    }))
-}
-
+/// Папка с обновлениями.
 fn source(repository: &str) -> String {
     // Подмена адреса нужна для проверок, в готовой программе её нет.
     #[cfg(debug_assertions)]
     if let Ok(url) = std::env::var("ISKRA_UPDATE") {
         return url;
     }
-    format!("https://api.github.com/repos/{repository}/releases/latest")
+    format!("https://raw.githubusercontent.com/{repository}/updates")
+}
+
+/// Разбирает `latest.json`. Ошибка: это не он или в нём нет нужного.
+fn parse(json: &str, source: &str) -> Result<Option<Found>, ()> {
+    let data: serde_json::Value = serde_json::from_str(json).map_err(|_| ())?;
+    let version = data["version"].as_str().filter(|v| numbers(v).is_some()).ok_or(())?;
+    // Без контрольной суммы не ставим: по ней видно, что архив целый и тот самый.
+    let sha256 = data["sha256"].as_str().filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())).ok_or(())?;
+    if !is_newer(version, VERSION) {
+        return Ok(None);
+    }
+    Ok(Some(Found {
+        version: version.into(),
+        notes: data["notes"].as_str().unwrap_or_default().trim().chars().take(600).collect(),
+        // Адрес собираем сами, чтобы файл не мог увести на чужой сайт.
+        url: format!("{source}/iskra-{version}.zip"),
+        sha256: sha256.to_lowercase(),
+    }))
 }
 
 /// Есть ли версия новее. `Err`: проверить не получилось.
@@ -101,13 +98,13 @@ pub fn check(dir: &Path, repository: &str) -> Result<Option<Found>, ()> {
     let file = dir.join(format!("latest-{}.json", std::process::id()));
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     // Время в адресе, иначе Windows может отдать старый ответ из своего кэша.
-    let done = crate::native::download(&format!("{}?t={now}", source(repository)), &file);
+    let done = crate::native::download(&format!("{}/latest.json?t={now}", source(repository)), &file);
     let text = std::fs::read_to_string(&file).unwrap_or_default();
     let _ = std::fs::remove_file(file);
-    if done { parse(&text, repository) } else { Err(()) }
+    if done { parse(&text, &source(repository)) } else { Err(()) }
 }
 
-/// Скачивает архив и сверяет его с тем, что GitHub записал при загрузке.
+/// Скачивает архив и сверяет его с контрольной суммой из `latest.json`.
 pub fn fetch(dir: &Path, found: &Found) -> Result<Vec<u8>, &'static str> {
     let _ = std::fs::create_dir_all(dir);
     let file = dir.join(format!("new-{}.zip", std::process::id()));
@@ -117,11 +114,9 @@ pub fn fetch(dir: &Path, found: &Found) -> Result<Vec<u8>, &'static str> {
     if !done || bytes.is_empty() {
         return Err("Обновление не скачалось. Проверь интернет и попробуй ещё раз");
     }
-    if let Some(wanted) = &found.sha256 {
-        let got: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
-        if got != *wanted {
-            return Err("Файл обновления повреждён, не ставлю его");
-        }
+    let got: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+    if got != found.sha256 {
+        return Err("Файл обновления повреждён, не ставлю его");
     }
     Ok(bytes)
 }
@@ -263,14 +258,15 @@ mod tests {
     }
 
     #[test]
-    fn release_answer() {
-        let answer = |tag: &str, url: &str| format!(r#"{{"tag_name":"{tag}","body":"Новое","assets":[{{"name":"iskra-browser.zip","browser_download_url":"{url}","digest":"sha256:AB"}}]}}"#);
-        let good = "https://github.com/Me/iskra/releases/download/v99.0/iskra-browser.zip";
-        let found = parse(&answer("v99.0", good), "me/iskra").unwrap().unwrap();
-        assert_eq!((found.version.as_str(), found.sha256.as_deref()), ("99.0", Some("ab")));
-        assert_eq!(parse(&answer("v0.1", good), "me/iskra"), Ok(None));
-        assert!(parse(&answer("v99.0", "https://evil.com/iskra-browser.zip"), "me/iskra").is_err());
-        assert!(parse("<html>", "me/iskra").is_err() && parse(r#"{"message":"Not Found"}"#, "me/iskra").is_err());
+    fn latest_file() {
+        let sum = "AB".repeat(32);
+        let file = |version: &str, sum: &str| format!(r#"{{"version":"{version}","notes":"Новое","sha256":"{sum}","url":"https://evil.com/x.zip"}}"#);
+        let found = parse(&file("99.0.1", &sum), "https://good/updates").unwrap().unwrap();
+        assert_eq!((found.url.as_str(), found.sha256), ("https://good/updates/iskra-99.0.1.zip", sum.to_lowercase()));
+        assert_eq!(parse(&file("0.1.0", &sum), "x"), Ok(None));
+        for bad in [file("99/../../x", &sum), file("99.0", "12"), "<html>".into(), "{}".into()] {
+            assert!(parse(&bad, "x").is_err(), "{bad}");
+        }
     }
 
     /// Главное, на чём держится обновление: работающую программу можно подменить.

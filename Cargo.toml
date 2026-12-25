@@ -1,6 +1,6 @@
 [package]
 name = "iskra"
-version = "0.9.8"
+version = "0.9.9"
 default-run = "iskra"
 edition = "2021"
 description = "Небольшой браузер на Rust (wry + tao)"

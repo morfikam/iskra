@@ -5,6 +5,7 @@ use url::Url;
 pub const ENGINES: &[(&str, &str, &str)] = &[
     ("google", "Google", "https://www.google.com/search?q="),
     ("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q="),
+    ("yandex", "Яндекс", "https://yandex.ru/search/?text="),
     ("bing", "Bing", "https://www.bing.com/search?q="),
 ];
 
@@ -33,9 +34,13 @@ pub fn ask(question: Option<&str>, assistant: &str) -> String {
 
 /// Текст запроса, если это страница поиска одного из наших поисковиков.
 pub fn search_query(address: &str) -> Option<String> {
-    ENGINES.iter().find(|e| address.starts_with(e.2.trim_end_matches("q=")))?;
+    // Имя параметра у каждого поисковика своё: `q` или `text`.
+    let name = ENGINES.iter().find_map(|e| {
+        let (page, name) = e.2.strip_suffix('=')?.rsplit_once('?')?;
+        address.strip_prefix(page)?.starts_with('?').then_some(name)
+    })?;
     let url = Url::parse(address).ok()?;
-    let query = url.query_pairs().find(|(k, _)| k == "q")?.1.into_owned();
+    let query = url.query_pairs().find(|(k, _)| k == name)?.1.into_owned();
     (!query.is_empty()).then_some(query)
 }
 
@@ -123,6 +128,17 @@ mod tests {
 
     fn go(s: &str) -> String {
         resolve(s, "google").unwrap()
+    }
+
+    #[test]
+    fn every_engine_reads_its_own_query() {
+        for engine in super::ENGINES {
+            let url = resolve("кот & пёс?", engine.0).unwrap();
+            assert!(url.starts_with(engine.2), "{url}");
+            assert_eq!(super::search_query(&url).as_deref(), Some("кот & пёс?"));
+        }
+        assert_eq!(super::search_query("https://yandex.ru/search/?lr=1&text=a+b").as_deref(), Some("a b"));
+        assert_eq!(super::search_query("https://yandex.ru/maps/?text=a"), None);
     }
 
     #[test]

@@ -101,14 +101,20 @@
   const best = () => [...known].filter(audible).sort((a, b) => size(b) - size(a))[0] || null;
   let said = null, lastOne = null;
   const tell = (what) => { if (what !== said) { said = what; send(what); } };
+  // Где сейчас трек: сообщаем, только когда место или длина изменились не сами по себе.
+  let began = 0, length = 0;
+  const clock = (m) => {
+    const d = isFinite(m.duration) ? m.duration : 0, at = Date.now() / 1000 - m.currentTime / (m.playbackRate || 1);
+    if (Math.abs(at - began) > 2 || Math.abs(d - length) > 1) { began = at; length = d; send('time=' + JSON.stringify([m.currentTime, d])); }
+  };
   const look = () => {
     for (const m of known) if (!m.isConnected && m.paused && known.size > 20) known.delete(m);
     const m = best();
     if (!m) return tell('pause');
-    lastOne = m;
+    lastOne = m; clock(m);
     tell(m.videoWidth > 0 && m.isConnected ? (live(m) ? 'live' : 'video') + (m.videoWidth / m.videoHeight).toFixed(3) : 'play');
   };
-  const signals = ['playing', 'pause', 'ended', 'emptied', 'volumechange', 'resize'];
+  const signals = ['playing', 'pause', 'ended', 'emptied', 'volumechange', 'resize', 'seeked', 'durationchange'];
   const watch = (m) => {
     if (!isMedia(m) || known.has(m)) return;
     known.add(m);

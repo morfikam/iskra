@@ -85,6 +85,8 @@ pub struct Settings {
     pub island: bool,
     /// Значки справа сверху, коды из ui.html.
     pub bar: Vec<String>,
+    /// Показывать музыку в статусе Discord. Его видят другие, поэтому включает сам пользователь.
+    pub discord: bool,
     /// Искать новые версии самостоятельно.
     pub auto_update: bool,
     /// Подставлять перенесённые пароли без нажатия на ключик.
@@ -126,10 +128,35 @@ impl Default for Settings {
             vpn: false,
             island: true,
             bar: ["star", "history", "downloads", "mixer", "split", "ai"].map(String::from).into(),
+            discord: false,
             auto_update: true,
             fill_passwords: true,
             system_frame: false,
         }
+    }
+}
+
+/// Положение ручек эквалайзера. Усиление в децибелах, остальное от 0 до 1, фильтр от -1 до 1.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Mix {
+    pub on: bool,
+    pub bass: f64,
+    pub mid: f64,
+    pub high: f64,
+    pub gain: f64,
+    pub volume: f64,
+    pub filter: f64,
+    pub fx: String,
+    pub fx_on: bool,
+    pub x: f64,
+    pub y: f64,
+}
+
+impl Default for Mix {
+    fn default() -> Self {
+        let zero = 0.0;
+        Self { on: false, bass: zero, mid: zero, high: zero, gain: zero, volume: 1.0, filter: zero, fx: "slicer".into(), fx_on: false, x: 0.5, y: 0.7 }
     }
 }
 
@@ -143,6 +170,9 @@ pub struct Data {
     pub session: Vec<Page>,
     pub groups: Vec<Group>,
     pub active: usize,
+    /// Эквалайзер по сайтам.
+    pub mixes: std::collections::BTreeMap<String, Mix>,
+    pub last_mix: Mix,
 }
 
 pub struct Store {
@@ -181,7 +211,7 @@ impl Store {
     /// Настройки и закладки видны из профиля, остальное пустое.
     pub fn temporary(from: &Path) -> Self {
         let known: Data = fs::read(from.join("data.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let data = Data { settings: known.settings, bookmarks: known.bookmarks, ..Default::default() };
+        let data = Data { settings: known.settings, bookmarks: known.bookmarks, mixes: known.mixes, last_mix: known.last_mix, ..Default::default() };
         Self { data, changed: false, writer: None }
     }
 

@@ -7,6 +7,7 @@
 
 mod address;
 mod blocker;
+mod discord;
 mod grab;
 mod import;
 mod metrics;
@@ -34,7 +35,7 @@ use std::{
     rc::Rc,
     time::{Duration, Instant},
 };
-use store::{Group, Page, Settings, Store};
+use store::{Group, Mix, Page, Settings, Store};
 use tao::{
     dpi::LogicalSize,
     event::{Event, WindowEvent},
@@ -82,30 +83,6 @@ struct Split {
     right: TabId,
     /// Доля левой страницы.
     ratio: f64,
-}
-
-/// Положение ручек эквалайзера. Усиление в децибелах, остальное от 0 до 1, фильтр от -1 до 1.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct Mix {
-    on: bool,
-    bass: f64,
-    mid: f64,
-    high: f64,
-    gain: f64,
-    volume: f64,
-    filter: f64,
-    fx: String,
-    fx_on: bool,
-    x: f64,
-    y: f64,
-}
-
-impl Default for Mix {
-    fn default() -> Self {
-        let zero = 0.0;
-        Self { on: false, bass: zero, mid: zero, high: zero, gain: zero, volume: 1.0, filter: zero, fx: "slicer".into(), fx_on: false, x: 0.5, y: 0.7 }
-    }
 }
 
 /// Показания эквалайзера со страницы.
@@ -309,6 +286,8 @@ struct Tab {
     /// Трансляция: демонстрация экрана или камера. Паузы и прогресса у неё нет.
     live: bool,
     track: Track,
+    /// Начало и конец трека, секунды Unix.
+    clock: (u64, u64),
     /// Звук заметил только движок, сам сайт о плеере не сообщил.
     heard: bool,
     heard_at: Option<Instant>,
@@ -401,6 +380,10 @@ struct UiState<'a> {
     fresh: &'a Fresh,
     version: &'static str,
     installed: bool,
+    /// Собрана ли эта Искра с номером приложения Discord.
+    discord: bool,
+    /// На текущей вкладке звук меняет эквалайзер.
+    mixed: bool,
     /// Идёт ли связь этого запуска через прокси или VPN.
     tunnel: bool,
     profile: Option<&'a Profile>,
@@ -572,6 +555,9 @@ struct App {
     net: Net,
     fresh: Fresh,
     installed: bool,
+    /// Канал к Discord, открывается при первой музыке.
+    discord: Option<std::sync::mpsc::Sender<Option<discord::Song>>>,
+    song: Option<discord::Song>,
     update_at: Option<Instant>,
     /// Группа, которой нужно дать имя.
     want_name: Option<u32>,
@@ -748,6 +734,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         net: Net { state: "off", ..Default::default() },
         fresh: Fresh::default(),
         installed: update::installed(),
+        discord: None,
+        song: None,
         // Не мешаем запуску: новую версию ищем чуть позже.
         update_at: Some(Instant::now() + Duration::from_secs(if cfg!(debug_assertions) { 2 } else { 40 })),
         ready_ms: 0,
@@ -1039,6 +1027,7 @@ impl App {
             aspect: 16.0 / 9.0,
             live: false,
             track: Track::default(),
+            clock: (0, 0),
             heard: false,
             heard_at: None,
             downloads: 0,
@@ -1231,7 +1220,7 @@ impl App {
     fn apply_mix(&self, id: TabId) {
         let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return };
         let watch = self.mix_watch == Some(id);
-        let (Some(view), true) = (&tab.view, watch || tab.mix.is_some()) else { return };
+        let Some(view) = &tab.view else { return };
         if let Ok(mix) = serde_json::to_string(&tab.mix.clone().unwrap_or_default()) {
             let _ = view.evaluate_script(&format!(
                 "{}\ndocument[Symbol.for('iskra.mixer')]?.set({mix}, {watch})",
@@ -1246,14 +1235,41 @@ impl App {
         if target != self.mix_watch {
             let old = std::mem::replace(&mut self.mix_watch, target);
             for id in [old, target].into_iter().flatten() {
-                if Some(id) != target {
-                    if let Some(tab) = self.tab_mut(id) {
-                        tab.mix.get_or_insert_default();
-                    }
-                }
                 self.apply_mix(id);
             }
         }
+    }
+
+    /// Настройки эквалайзера, сохранённые для сайта этой вкладки.
+    fn restore_mix(&mut self, id: TabId) {
+        let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return };
+        let mix = self.store.data.mixes.get(&address::host(&tab.url)).cloned();
+        let needed = mix.as_ref().is_some_and(|m| m.on) || self.mix_watch == Some(id);
+        if let Some(tab) = self.tab_mut(id) {
+            tab.mix = mix;
+        }
+        if needed {
+            self.apply_mix(id);
+        }
+    }
+
+    /// Запоминает ручки для сайта. На новом сайте они встанут так же, но выключенными.
+    fn keep_mix(&mut self, id: TabId, mix: Mix) {
+        let Some(host) = self.tabs.iter().find(|t| t.id == id).map(|t| address::host(&t.url)) else { return };
+        let same: Vec<TabId> = self.tabs.iter().filter(|t| t.id == id || (!host.is_empty() && address::host(&t.url) == host)).map(|t| t.id).collect();
+        for id in same {
+            if let Some(tab) = self.tab_mut(id) {
+                tab.mix = Some(mix.clone());
+            }
+            self.apply_mix(id);
+        }
+        // Громкость на нуле не запоминаем: потом непонятно, куда делся звук.
+        let mix = Mix { volume: if mix.volume < 0.05 { 1.0 } else { mix.volume }, ..mix };
+        if !host.is_empty() && (self.store.data.mixes.len() < 300 || self.store.data.mixes.contains_key(&host)) {
+            self.store.data.mixes.insert(host, mix.clone());
+        }
+        self.store.data.last_mix = mix;
+        self.store.save();
     }
 
     fn run(&self, id: TabId, script: &str) {
@@ -1365,6 +1381,43 @@ impl App {
             None => Net { state: "fail", ..Default::default() },
         };
         self.sync();
+    }
+
+    // ---------- Discord ----------
+
+    /// Что показать в статусе. Приватное окно молчит всегда.
+    fn now_playing(&self) -> Option<discord::Song> {
+        if !self.store.data.settings.discord || self.place.private {
+            return None;
+        }
+        let song = |tab: &Tab| {
+            let service = discord::service(&address::host(&tab.url)).filter(|_| tab.playing && !tab.live)?;
+            // Во «ВКонтакте» играют и видео, их не показываем.
+            if tab.track.title.is_empty() || (tab.video && service == "VK Музыка") {
+                return None;
+            }
+            let Track { title, artist, art } = &tab.track;
+            Some(discord::Song { title: title.clone(), artist: artist.clone(), art: art.clone(), service, time: tab.clock })
+        };
+        self.current().and_then(song).or_else(|| self.tabs.iter().find_map(song))
+    }
+
+    fn tell_discord(&mut self) {
+        let song = self.now_playing();
+        if song == self.song {
+            return;
+        }
+        if self.discord.is_none() {
+            let app = discord::app();
+            if song.is_none() || app.is_empty() {
+                return;
+            }
+            self.discord = Some(discord::start(app));
+        }
+        if let Some(line) = &self.discord {
+            let _ = line.send(song.clone());
+        }
+        self.song = song;
     }
 
     // ---------- обновление ----------
@@ -1724,6 +1777,7 @@ impl App {
             self.ask_processes();
         }
         self.update_mixer();
+        self.tell_discord();
         self.refresh_ui();
     }
 
@@ -2543,6 +2597,8 @@ impl App {
                 fresh: &self.fresh,
                 version: update::VERSION,
                 installed: self.installed,
+                mixed: tab.mix.as_ref().is_some_and(|m| m.on),
+                discord: !discord::app().is_empty() && !self.place.private,
                 tunnel: tunnel(),
                 profile: self.profiles.iter().find(|p| p.id == self.place.id),
                 profiles: &self.profiles,
@@ -2553,7 +2609,7 @@ impl App {
                     title: if t.track.title.is_empty() { t.title.clone() } else { t.track.title.clone() },
                     url: &t.url,
                     art: &t.track.art,
-                    mix: t.mix.clone().unwrap_or_default(),
+                    mix: t.mix.clone().unwrap_or_else(|| Mix { on: false, ..self.store.data.last_mix.clone() }),
                 }),
             },
         );
@@ -2618,6 +2674,14 @@ impl App {
                     if let (Some(tab), Ok(track)) = (self.tab_mut(id), serde_json::from_str::<Track>(json)) {
                         tab.track = track;
                         self.sync();
+                    }
+                } else if let Some(json) = what.strip_prefix("time=") {
+                    if let (Some(tab), Ok((at, length))) = (self.tab_mut(id), serde_json::from_str::<(f64, f64)>(json)) {
+                        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+                        let start = now - at.clamp(0.0, 1e6);
+                        // У радио и бесконечных потоков длины нет.
+                        let known = (5.0..4.0 * 3600.0).contains(&length);
+                        tab.clock = (start as u64, if known { (start + length) as u64 } else { 0 });
                     }
                 } else if let Some(json) = what.strip_prefix("css") {
                     self.hide_ads(id, json);
@@ -2698,7 +2762,7 @@ impl App {
                 if !started {
                     self.record(id);
                     // На новой странице эквалайзер нужно поставить заново.
-                    self.apply_mix(id);
+                    self.restore_mix(id);
                 }
                 self.sync();
             }
@@ -3212,10 +3276,7 @@ impl App {
                 }
             }
             UiCommand::Mix { id, mix } => {
-                if let Some(tab) = self.tab_mut(id) {
-                    tab.mix = Some(mix);
-                }
-                self.apply_mix(id);
+                self.keep_mix(id, mix);
             }
             UiCommand::MixPad { id, n } => {
                 self.apply_mix(id);

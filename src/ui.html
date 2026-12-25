@@ -336,6 +336,7 @@ tr.sys td{color:var(--dim)}
 <div class="set"><div>Обои стартовой страницы<small>Картинка останется на компьютере</small></div><input type="range" id="walldim" min="0" max="80" step="5" title="Затемнение" aria-label="Затемнение обоев"><input type="file" id="wallfile" accept="image/*" hidden><div class="acts"><button class="act" id="wallpick">Выбрать</button><button class="act" id="walloff">Убрать</button></div></div>
 <label class="set"><div>Тёмный вид для всех сайтов<small>Луна в адресной строке меняет это для отдельного сайта</small></div><input type="checkbox" class="sw" id="s-darkSites"></label>
 <label class="set"><div>Островок<small>Чёлка сверху с музыкой и видео из другой вкладки</small></div><input type="checkbox" class="sw" id="s-island"></label>
+<label class="set" id="dsrow"><div>Музыка в статусе Discord<small>Друзья увидят, что ты слушаешь в Яндекс Музыке, Spotify, SoundCloud, VK и YouTube Music. Нужна программа Discord на компьютере</small></div><input type="checkbox" class="sw" id="s-discord"></label>
 <div class="set"><div>Значки справа сверху<small id="barnote"></small></div><button class="act" id="barreset">Как было</button></div><div id="bar"></div>
 <div class="set"><div>Поисковик</div><select id="s-engine"></select></div>
 <div class="set"><div>Панель ИИ<small>Открывается по Ctrl+K рядом со страницей</small></div><select id="s-ai"></select></div>
@@ -807,13 +808,13 @@ function drawSettings() {
   $('walldim').hidden = $('walloff').hidden = !v.wallpaper; $('walldim').value = v.wallpaperDim; $('vpn').checked = v.vpn; 
   if (document.activeElement !== $('s-proxy')) $('s-proxy').value = v.proxy;
   $('s-engine').value = v.engine; $('s-ai').value = v.ai; $('s-sleepMinutes').value = v.sleepMinutes;
-  for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate', 'island', 'fillPasswords']) $('s-' + k).checked = v[k];
+  for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate', 'island', 'fillPasswords', 'discord']) $('s-' + k).checked = v[k];
   for (const k of ['layout', 'theme', 'mode']) for (const b of $('s-' + k).children) b.classList.toggle('on', b.dataset.v === v[k]);
 }
 for (const k of ['layout', 'theme', 'mode']) $('s-' + k).onclick = (e) => { if (e.target.dataset.v) save({ [k]: e.target.dataset.v }); };
 $('s-engine').onchange = (e) => save({ engine: e.target.value }); $('s-ai').onchange = (e) => save({ ai: e.target.value });
 $('s-sleepMinutes').onchange = (e) => save({ sleepMinutes: +e.target.value });
-for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate', 'island', 'fillPasswords']) $('s-' + k).onchange = (e) => save({ [k]: e.target.checked });
+for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate', 'island', 'fillPasswords', 'discord']) $('s-' + k).onchange = (e) => save({ [k]: e.target.checked });
 $('s-language').onchange = (e) => save({ language: e.target.value }); $('s-agent').onchange = (e) => save({ agent: e.target.value });
 const proxyOk = (t) => /^((https?|socks[45]):\/\/)?[a-z0-9][a-z0-9.-]*:\d{1,5}\/?$/i.test(t.trim());
 $('s-proxy').oninput = (e) => e.target.classList.toggle('bad', !!e.target.value.trim() && !proxyOk(e.target.value));
@@ -953,7 +954,7 @@ $('net').onclick = () => send($('net').textContent.startsWith('Перезапу�
 // ---------- обновление ----------
 $('setdef').onclick = () => send('chooseDefault');
 function drawFresh() {
-  $('defrow').hidden = !state.installed;
+  $('defrow').hidden = !state.installed; $('dsrow').hidden = !state.discord;
   const { state: s, found: x } = state.fresh, badge = $('newer');
   badge.textContent = { found: 'Обновить', loading: 'Обновляю…', ready: 'Перезапустить' }[s] || ''; badge.hidden = !badge.textContent;
   badge.title = s === 'ready' ? 'Новая версия установлена, вкладки вернутся' : x ? 'Искра ' + x.version + (x.notes ? '\n' + x.notes : '') : '';
@@ -1035,7 +1036,7 @@ function paintMix() {
 }
 let mixKey = '', mixArt = null, mixLast = null;
 function drawMixer() {
-  const m = state.mixer; $('dock').hidden = !state.frame.dock; $('mixb').classList.toggle('on', !!state.frame.dock);
+  const m = state.mixer; $('dock').hidden = !state.frame.dock; $('mixb').classList.toggle('on', !!state.frame.dock || state.mixed); $('mixb').title = state.mixed ? 'Эквалайзер. На этой вкладке включён' : 'Эквалайзер';
   if (!state.frame.dock) { mix = null; mixKey = ''; $('plate').classList.remove('spin'); return; }
   $('dock').inert = !m;
   if (!m) { mix = null; mixKey = ''; $('mname').textContent = 'Нет страницы со звуком'; $('msite').textContent = 'Открой музыку или видео'; $('msite').className = ''; $('mart').replaceChildren(); $('mart').style.backgroundImage = ''; return; }

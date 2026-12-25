@@ -1,6 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-//! Искра: небольшой браузер на Rust.
+//! Qenix: небольшой браузер на Rust.
 //!
 //! Окно состоит из слоёв WebView. Нижний рисует интерфейс (`ui.html`) на всё окно,
 //! поверх него кладутся страницы. Их положение зависит от раскладки, см. `Frame`.
@@ -47,7 +47,7 @@ use wry::{
     NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder,
 };
 
-const APP_NAME: &str = "Искра";
+const APP_NAME: &str = "Qenix";
 /// Отдельный номер для панели ИИ, у вкладок такого не бывает.
 const AI: TabId = TabId::MAX;
 /// Номер интерфейса в сообщениях о падениях.
@@ -120,7 +120,7 @@ pub enum Picked {
     Private(String),
 }
 
-/// Обновление Искры.
+/// Обновление Qenix.
 #[derive(Clone, Default, Serialize)]
 struct Fresh {
     /// Пусто, checking, latest, found, loading, ready или failed.
@@ -158,7 +158,7 @@ enum Msg {
     Discord(discord::State),
     /// Ответ страницы Cloudflare целиком.
     Trace(String),
-    /// WARP ответил при запуске Искры.
+    /// WARP ответил при запуске Qenix.
     WarpUp(vpn::Outcome),
     /// Ответ о новой версии. Второе: спрашивал сам пользователь.
     Update(Result<Option<update::Found>, ()>, bool),
@@ -387,7 +387,7 @@ struct UiState<'a> {
     fresh: &'a Fresh,
     version: &'static str,
     installed: bool,
-    /// Собрана ли эта Искра с номером приложения Discord.
+    /// Собран ли этот Qenix с номером приложения Discord.
     discord: bool,
     discord_note: String,
     /// На текущей вкладке звук меняет эквалайзер.
@@ -476,7 +476,7 @@ struct Tasks {
     gpu: bool,
     startup: u64,
     open_ms: u64,
-    /// Для отчёта: версия Искры, движок, число ядер.
+    /// Для отчёта: версия Qenix, движок, число ядер.
     about: String,
     tabs: Vec<TaskRow>,
     other: Vec<(String, Load)>,
@@ -586,7 +586,7 @@ fn main() {
         eprintln!("Ошибка запуска: {error}");
         #[cfg(windows)]
         native::show_error(&format!(
-            "Искра не смогла запуститься. Проверь, установлен ли Microsoft Edge WebView2 Runtime.\n\n{error}"
+            "Qenix не смог запуститься. Проверь, установлен ли Microsoft Edge WebView2 Runtime.\n\n{error}"
         ));
         std::process::exit(1);
     }
@@ -992,7 +992,7 @@ fn new_token() -> String {
 impl App {
     // ---------- вкладки ----------
 
-    /// `again`: Искру перезапустили кнопкой, всё должно остаться как было.
+    /// `again`: Qenix перезапустили кнопкой, всё должно остаться как было.
     fn restore(&mut self, addresses: Vec<String>, again: bool) {
         let session = std::mem::take(&mut self.store.data.session);
         for page in session {
@@ -1128,7 +1128,7 @@ impl App {
     }
 
     /// Куда перейти, когда текущая вкладка исчезла: сначала сосед из той же группы, потом
-    /// ближайшая обычная вкладка. В чужую группу и на закреплённую сама Искра не переходит.
+    /// ближайшая обычная вкладка. В чужую группу и на закреплённую сам Qenix не переходит.
     fn neighbour(&self, index: usize, group: Option<u32>) -> Option<TabId> {
         let nearest = |fits: &dyn Fn(&Tab) -> bool| {
             let all = self.tabs.iter().enumerate().filter(|(_, t)| fits(t));
@@ -1981,7 +1981,7 @@ impl App {
             startup: self.ready_ms,
             open_ms: self.open_ms,
             about: format!(
-                "Искра {}, движок {}, ядер {}",
+                "Qenix {}, движок {}, ядер {}",
                 env!("CARGO_PKG_VERSION"),
                 wry::webview_version().unwrap_or_default(),
                 metrics::cores()
@@ -3018,11 +3018,11 @@ impl App {
                     vpn::Outcome::Ready => {
                         self.store.data.settings.vpn = true;
                         self.store.save();
-                        "WARP подключён. Осталось перезапустить Искру"
+                        "WARP подключён. Осталось перезапустить Qenix"
                     }
                     vpn::Outcome::WholeSystem => {
                         self.check_net();
-                        "WARP уже включён для всего компьютера, Искра тоже идёт через него"
+                        "WARP уже включён для всего компьютера, Qenix тоже идёт через него"
                     }
                     vpn::Outcome::Missing => {
                         self.open_tab("https://one.one.one.one/".into());
@@ -3036,14 +3036,14 @@ impl App {
             Msg::WarpUp(outcome) => {
                 self.check_net();
                 if outcome == vpn::Outcome::WholeSystem {
-                    self.notice("WARP уже включён для всего компьютера. Выключи VPN в Искре и перезапусти её");
+                    self.notice("WARP уже включён для всего компьютера. Выключи VPN в Qenix и перезапусти его");
                 }
             }
             Msg::Update(answer, asked) => {
                 let state = match &answer {
                     Ok(Some(_)) => "found",
                     Ok(None) => "latest",
-                    // Сама Искра о неудаче молчит и попробует позже.
+                    // Сам Qenix о неудаче молчит и попробует позже.
                     Err(()) if asked => "failed",
                     Err(()) => "",
                 };
@@ -3054,7 +3054,7 @@ impl App {
                 match result {
                     Ok(version) => {
                         self.fresh.state = "ready";
-                        self.notice(&format!("Искра {version} установлена. Осталось перезапустить"));
+                        self.notice(&format!("Qenix {version} установлен. Осталось перезапустить"));
                     }
                     Err(text) => {
                         self.fresh.state = if self.fresh.found.is_some() { "found" } else { "" };
@@ -3254,6 +3254,9 @@ impl App {
                     self.ready_ms = elapsed.max(1);
                     // Новая версия запустилась, старая больше не нужна.
                     update::tidy();
+                    if update::installed() {
+                        std::thread::spawn(native::rename_old);
+                    }
                     if std::env::var_os("ISKRA_TRACE").is_some() {
                         eprintln!("интерфейс готов через {} мс", self.ready_ms);
                     }
@@ -3431,7 +3434,7 @@ impl App {
                     self.store.data.settings.vpn = false;
                     self.store.save();
                     vpn::disconnect();
-                    self.notice("VPN выключится после перезапуска Искры");
+                    self.notice("VPN выключится после перезапуска Qenix");
                     self.sync();
                 } else {
                     self.notice("Подключаю VPN, это займёт несколько секунд");

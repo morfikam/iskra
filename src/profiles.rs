@@ -18,7 +18,7 @@ pub struct Profile {
 
 /// Где работает это окно.
 pub struct Place {
-    /// Общая папка Искры.
+    /// Общая папка Qenix.
     pub root: PathBuf,
     /// Папка данных этого окна.
     pub dir: PathBuf,
@@ -125,7 +125,7 @@ pub fn place(root: PathBuf, arguments: impl Iterator<Item = String>) -> (Place, 
 }
 
 impl Place {
-    /// Запускает ещё одно окно Искры.
+    /// Запускает ещё одно окно Qenix.
     pub fn launch(&self, id: u32, private: bool, more: &[&str]) -> bool {
         let Some(exe) = crate::update::exe() else { return false };
         let mut command = Command::new(exe);

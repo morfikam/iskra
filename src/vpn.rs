@@ -1,4 +1,4 @@
-//! VPN через официальную программу Cloudflare WARP. В режиме прокси через неё идёт только Искра,
+//! VPN через официальную программу Cloudflare WARP. В режиме прокси через неё идёт только Qenix,
 //! остальные программы компьютера не затрагиваются.
 
 use std::{net::TcpStream, path::PathBuf, process::Command, time::Duration};

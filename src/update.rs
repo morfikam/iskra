@@ -1,4 +1,4 @@
-//! Обновление Искры: из ветки `updates` проекта на GitHub или из скачанного архива.
+//! Обновление Qenix: из ветки `updates` проекта на GitHub или из скачанного архива.
 //! В ветке лежат `latest.json` и архив `iskra-<версия>.zip`.
 //! Работающую программу Windows не даёт перезаписать, но даёт переименовать, на этом всё и держится.
 
@@ -111,7 +111,7 @@ pub fn fetch(dir: &Path, found: &Found) -> Result<Vec<u8>, &'static str> {
 
 /// Достаёт из архива новую программу и её версию.
 fn unpack(bytes: &[u8]) -> Result<(String, Vec<(&'static str, Vec<u8>)>), &'static str> {
-    const WRONG: &str = "Это не архив Искры";
+    const WRONG: &str = "Это не архив Qenix";
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| WRONG)?;
     let mut read = |name: &str| -> Option<Vec<u8>> {
         let file = archive.by_name(&format!("iskra/{name}")).ok()?;
@@ -179,7 +179,7 @@ fn replace(folder: &Path, files: &[(&str, Vec<u8>)]) -> std::io::Result<()> {
 
 /// Ставит программу из архива. Возвращает версию, работать она начнёт после перезапуска.
 pub fn install(bytes: &[u8]) -> Result<String, String> {
-    let exe = exe().ok_or("Не нашёл, где лежит Искра")?;
+    let exe = exe().ok_or("Не нашёл, где лежит Qenix")?;
     let folder = exe.parent().unwrap_or(Path::new("."));
     let version = install_to(folder, bytes, VERSION)?;
     if installed() {
@@ -197,11 +197,11 @@ fn install_to(folder: &Path, bytes: &[u8], current: &str) -> Result<String, Stri
             format!("В архиве версия {version}, она старее твоей")
         });
     }
-    replace(folder, &files).map_err(|_| "Не получилось заменить файлы. Перенеси папку Искры, например, на рабочий стол".to_string())?;
+    replace(folder, &files).map_err(|_| "Не получилось заменить файлы. Перенеси папку Qenix, например, на рабочий стол".to_string())?;
     Ok(version)
 }
 
-/// Поставлена ли Искра установщиком, а не просто распакована.
+/// Поставлен ли Qenix установщиком, а не просто распакована.
 pub fn installed() -> bool {
     exe().is_some_and(|e| e.with_file_name("uninstall.exe").exists())
 }

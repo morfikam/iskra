@@ -140,7 +140,7 @@ fn fits(page: &str, site: &str, secure: bool) -> bool {
 }
 
 /// То же, но с соседними поддоменами одного сайта: `id.site.com` и `www.site.com`.
-/// Сама Искра туда ничего не подставляет, только по нажатию.
+/// Сам Qenix туда ничего не подставляет, только по нажатию.
 fn near(page: &str, site: &str, secure: bool) -> bool {
     let owner = |host: &str| psl::domain_str(host).map(str::to_lowercase);
     let encrypted = page.starts_with("https://") || (!secure && page.starts_with("http://"));

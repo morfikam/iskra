@@ -58,7 +58,7 @@ pub enum Fullscreen {
 
 pub fn show_error(text: &str) {
     unsafe {
-        MessageBoxW(None, &HSTRING::from(text), &HSTRING::from("Искра"), MB_OK | MB_ICONERROR);
+        MessageBoxW(None, &HSTRING::from(text), &HSTRING::from("Qenix"), MB_OK | MB_ICONERROR);
     }
 }
 
@@ -227,18 +227,54 @@ pub fn download(url: &str, file: &Path) -> bool {
     unsafe { URLDownloadToFileW(None, &HSTRING::from(url), &HSTRING::from(file), 0, None) }.is_ok()
 }
 
-/// Пишет новую версию в список приложений Windows. Если Искру не устанавливали, строки там нет.
-pub fn note_version(version: &str) {
-    use windows::Win32::System::Registry::{RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ};
-    let path = HSTRING::from("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Iskra");
+/// Меняет текстовое значение в разделе пользователя. Сам раздел не создаёт.
+fn registry(path: &str, name: &str, text: &str) -> bool {
+    use windows::Win32::System::Registry::{RegCloseKey, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ};
     let mut key = HKEY::default();
+    let text: Vec<u8> = text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
     unsafe {
-        if RegOpenKeyExW(HKEY_CURRENT_USER, &path, None, KEY_SET_VALUE, &mut key).is_ok() {
-            let text: Vec<u8> = version.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
-            let _ = RegSetValueExW(key, &HSTRING::from("DisplayVersion"), None, REG_SZ, Some(&text));
-            let _ = windows::Win32::System::Registry::RegCloseKey(key);
+        if RegOpenKeyExW(HKEY_CURRENT_USER, &HSTRING::from(path), None, KEY_SET_VALUE, &mut key).is_err() {
+            return false;
+        }
+        let done = RegSetValueExW(key, &HSTRING::from(name), None, REG_SZ, Some(&text)).is_ok();
+        let _ = RegCloseKey(key);
+        done
+    }
+}
+
+/// Раздел в списке приложений Windows. Остался от прежнего названия, чтобы обновления не создавали второй.
+const UNINSTALL: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Iskra";
+
+/// Пишет новую версию в список приложений Windows. Если Qenix не устанавливали, строки там нет.
+pub fn note_version(version: &str) {
+    registry(UNINSTALL, "DisplayVersion", version);
+}
+
+/// Раньше браузер назывался «Искра». После обновления меняет имя ярлыков и записей в Windows.
+pub fn rename_old() {
+    let places = [dirs::desktop_dir(), dirs::data_dir().map(|d| d.join("Microsoft\\Windows\\Start Menu\\Programs"))];
+    let any = rename_links(&places.into_iter().flatten().collect::<Vec<_>>());
+    registry(UNINSTALL, "DisplayName", crate::APP_NAME);
+    registry("Software\\Clients\\StartMenuInternet\\Iskra", "", crate::APP_NAME);
+    registry("Software\\Clients\\StartMenuInternet\\Iskra\\Capabilities", "ApplicationName", crate::APP_NAME);
+    registry("Software\\Classes\\IskraHTML", "", "Страница Qenix");
+    // Просим Windows перечитать значки.
+    use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+    if any {
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+    }
+}
+
+/// Был ли хоть один ярлык со старым именем.
+fn rename_links(folders: &[PathBuf]) -> bool {
+    let mut any = false;
+    for folder in folders {
+        let (old, new) = (folder.join("Искра.lnk"), folder.join("Qenix.lnk"));
+        if old.is_file() {
+            any |= if new.exists() { std::fs::remove_file(old) } else { std::fs::rename(old, new) }.is_ok();
         }
     }
+    any
 }
 
 /// Открывает настройки Windows, где выбирают браузер по умолчанию.
@@ -820,6 +856,23 @@ mod tests {
         assert_eq!(got, ["a.com", "привет мир"]);
         // Другая папка данных это другой браузер.
         assert!(claim_instance(&dir.join("other"), &[]));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn old_name_leaves_shortcuts() {
+        let dir = std::env::temp_dir().join(format!("iskra-links-{}", std::process::id()));
+        let (a, b) = (dir.join("a"), dir.join("b"));
+        for folder in [&a, &b] {
+            std::fs::create_dir_all(folder).unwrap();
+            std::fs::write(folder.join("Искра.lnk"), "x").unwrap();
+        }
+        std::fs::write(b.join("Qenix.lnk"), "новый").unwrap();
+        let folders = [a.clone(), b.clone(), dir.join("нет")];
+        assert!(rename_links(&folders) && !rename_links(&folders));
+        assert!(!a.join("Искра.lnk").exists() && !b.join("Искра.lnk").exists());
+        assert_eq!(std::fs::read_to_string(a.join("Qenix.lnk")).unwrap(), "x");
+        assert_eq!(std::fs::read_to_string(b.join("Qenix.lnk")).unwrap(), "новый");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

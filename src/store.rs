@@ -76,7 +76,7 @@ pub struct Settings {
     /// Цвета своей темы, вида #aabbcc.
     pub own_base: String,
     pub own_accent: String,
-    /// Остальные цвета. Пустая строка: Искра подбирает сама.
+    /// Остальные цвета. Пустая строка: Qenix подбирает сам.
     pub own_bar: String,
     pub own_field: String,
     pub own_ink: String,

@@ -1,5 +1,5 @@
 //! Статус «Слушает» в Discord. Программа Discord на этом же компьютере принимает его через
-//! локальный канал, в интернет Искра для этого не ходит. Входить в аккаунт не нужно.
+//! локальный канал, в интернет Qenix для этого не ходит. Входить в аккаунт не нужно.
 
 use serde_json::{json, Value};
 use std::{
@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Номер приложения «Искра» в Discord: по нему берётся название в статусе. Это не секрет.
+/// Номер приложения «Qenix» в Discord: по нему берётся название в статусе. Это не секрет.
 const APP: &str = "1586068831116198045";
 /// Discord принимает не больше пяти обновлений за 20 секунд.
 const PAUSE: Duration = Duration::from_secs(4);
@@ -185,7 +185,7 @@ pub fn start(app: String, report: impl Fn(State) + Send + 'static) -> Sender<Opt
                     }
                     wanted = song;
                 }
-                // Искра закрылась. Связь рвётся, и Discord убирает статус сам.
+                // Qenix закрылся. Связь рвётся, и Discord убирает статус сам.
                 Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => {
                     let mut state = None;

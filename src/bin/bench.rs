@@ -1,4 +1,4 @@
-//! Сравнивает Искру с установленными браузерами в одинаковых условиях.
+//! Сравнивает Qenix с установленными браузерами в одинаковых условиях.
 //!
 //! Каждый браузер запускается с новым временным профилем внутри Job Object: так считаются
 //! все его дочерние процессы, а закрываются только те, что запустила эта программа.
@@ -217,7 +217,7 @@ mod bench {
                     format!(r#"{{"settings":{{"mode":"{mode}","autoGame":false}}}}"#),
                 );
                 environment.push(("ISKRA_DATA", folder));
-                // Остальные браузеры грузят все вкладки сразу, Искра должна делать то же самое.
+                // Остальные браузеры грузят все вкладки сразу, Qenix должна делать то же самое.
                 environment.push(("ISKRA_LOAD_ALL", "1".into()));
             }
             Kind::Chromium => {
@@ -295,7 +295,7 @@ mod bench {
         let mut list = vec![];
         let own = std::env::current_exe().unwrap_or_default().with_file_name("iskra.exe");
         if own.exists() {
-            for (name, mode) in [("Искра, баланс", "balanced"), ("Искра, память", "memory")] {
+            for (name, mode) in [("Qenix, баланс", "balanced"), ("Qenix, память", "memory")] {
                 list.push(Browser { name: name.into(), exe: own.clone(), kind: Kind::Iskra(mode) });
             }
         }

@@ -31,6 +31,7 @@ pub fn download(url: &str, file: &Path) -> bool {
     std::process::Command::new("curl").args(["-fsSL", "-o"]).arg(file).arg(url).status().is_ok_and(|s| s.success())
 }
 pub fn note_version(_: &str) {}
+pub fn rename_old() {}
 pub fn choose_default() {}
 pub fn reveal(file: &Path) {
     eprintln!("показать в папке: {}", file.display());

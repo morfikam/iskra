@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<title>Искра</title>
+<title>Qenix</title>
 <style>
 :root,[data-theme=ash]{--bg:#141618;--bar:#1c1f22;--field:#262a2e;--ink:#eceeef;--dim:#8f979d;--line:#2d3236;--hot:#ff7a3d;--hover:#ffffff12;--glow:#ff7a3d1f;color-scheme:dark}
 [data-theme=light]{--bg:#e3e5e4;--bar:#f8f9f8;--field:#e9ebea;--ink:#1c2021;--dim:#646c70;--line:#d2d6d5;--hot:#c4440f;--hover:#0000000e;--glow:#ff7a3d24;color-scheme:light}
@@ -362,7 +362,7 @@ tr.sys td{color:var(--dim)}
 <div class="set"><div>Прокси или свой VPN-сервер<small>Нужна другая страна? Впиши адрес от своего провайдера, например, socks5://127.0.0.1:1080 или http://адрес:порт</small></div><input type="text" id="s-proxy" spellcheck="false" placeholder="адрес:порт" aria-label="Прокси"><input type="checkbox" class="sw" id="s-proxyOn" aria-label="Включить прокси"></div>
 <div class="set"><div>Каким браузером представляться<small>User-Agent. Открытые страницы загрузятся заново</small></div><select id="s-agent"></select></div>
 <h2>Обновления</h2>
-<div class="set" id="defrow"><div>Браузер по умолчанию<small>Windows покажет список, выбери в нём Искру</small></div><button class="act" id="setdef">Выбрать</button></div>
+<div class="set" id="defrow"><div>Браузер по умолчанию<small>Windows покажет список, выбери в нём Qenix</small></div><button class="act" id="setdef">Выбрать</button></div>
 <div class="set"><div><span id="uver"></span><small id="unote"></small></div><div class="acts"><input type="file" id="ufile" accept=".zip,application/zip" hidden><button class="act" id="upick">Из файла</button><button class="act" id="ucheck">Проверить</button></div></div>
 <label class="set"><div>Искать новую версию сама<small>При запуске и раз в 12 часов. Ставится только по твоему нажатию</small></div><input type="checkbox" class="sw" id="s-autoUpdate"></label>
 <h2>Другое</h2>
@@ -377,7 +377,7 @@ tr.sys td{color:var(--dim)}
 </div></main>
 <main id="commands" tabindex="-1" class="panel" hidden><div class="wrap"><input id="ask" spellcheck="false" autocomplete="off" placeholder="Что сделать? Например: закрыть ютуб" aria-label="Команда"><div id="answers" style="margin-top:12px"></div></div></main>
 <main id="logins" tabindex="-1" class="panel" hidden><div class="wrap"><div class="head"><h1>Пароли</h1><input id="lfilter" placeholder="Найти" aria-label="Найти пароль"><button id="ldone">Закрыть</button></div>
-<p class="hint">Сами пароли Искра не показывает. На странице входа нажми ключик в адресной строке, и она заполнит форму.</p><div id="llist"></div></div></main>
+<p class="hint">Сами пароли Qenix не показывает. На странице входа нажми ключик в адресной строке, и он заполнит форму.</p><div id="llist"></div></div></main>
 <main id="downs" tabindex="-1" class="panel" hidden><div class="wrap"><div class="head"><h1>Загрузки</h1><button id="dclear">Очистить список</button><button id="ddone">Закрыть</button></div><div id="dlist"></div></div></main>
 <main id="tasks" tabindex="-1" class="panel" hidden><div class="wrap"><div class="head"><h1>Диспетчер задач</h1><button id="empties" title="Закрыть все вкладки без сайтов">Закрыть пустые</button><button id="report">Скопировать отчёт</button><button id="tdone">Закрыть</button></div>
 <div id="sums"></div><table><thead><tr><th>Вкладка</th><th>Состояние</th><th>Память</th><th>ЦП</th><th>GPU</th><th></th></tr></thead><tbody id="trows"></tbody></table>
@@ -688,7 +688,7 @@ window.setTasks = (t) => {
   if (!last || !peak) peak = { memory: 0, cpu: 0, gpu: 0 };
   last = t;
   for (const k in peak) peak[k] = Math.max(peak[k], t.total[k]);
-  const sums = [[mb(t.total.memory), 'память Искры'], [pc(t.total.cpu), 'процессор']];
+  const sums = [[mb(t.total.memory), 'память Qenix'], [pc(t.total.cpu), 'процессор']];
   if (t.gpu) sums.push([pc(t.total.gpu), 'видеокарта']);
   sums.push([t.count, 'процессов'], [t.system + '%', 'занято памяти ПК']);
   $('sums').replaceChildren(...sums.map(([v, n]) => { const d = el('div'); d.append(el('b', '', v), el('span', '', n)); return d; }));
@@ -768,7 +768,7 @@ const actions = () => {
     ['Картинки и видео страницы', 'скачать файлы фото', panel('files')], ['Проверить обновления', 'новая версия апдейт', () => send('updateCheck')], ['Приватное окно', 'инкогнито', () => send('private'), 'Ctrl+Shift+N'], ['Профили', 'аккаунты учеба личное', panel('profiles')],
     ...state.profiles.filter((x) => state.private || x.id !== state.profile?.id).map((x) => ['Профиль: ' + x.name, 'открыть окно', () => send('openProfile', { id: x.id })]),
     ['История', 'посещения', panel('history'), 'Ctrl+H'], ['Закладки', 'избранное', panel('bookmarks'), 'Ctrl+B'], ['Загрузки', 'скачанное файлы', panel('downloads'), 'Ctrl+J'],
-    ['Пароли', 'логины вход', panel('logins')], ['Диспетчер задач', 'память процессор нагрузка', panel('tasks'), 'Shift+Esc'], ['Настройки', 'параметры', panel('settings')], ['Перезапустить Искру', 'рестарт', () => send('restart')],
+    ['Пароли', 'логины вход', panel('logins')], ['Диспетчер задач', 'память процессор нагрузка', panel('tasks'), 'Shift+Esc'], ['Настройки', 'параметры', panel('settings')], ['Перезапустить Qenix', 'рестарт', () => send('restart')],
     ...[['ash', 'Пепел'], ['night', 'Ночь тёмная черная'], ['light', 'День светлая белая'], ['sea', 'Море синяя'], ['forest', 'Лес зелёная'], ['cherry', 'Вишня розовая'], ['own', 'Своя']].map(([k, n]) => ['Тема: ' + n.split(' ')[0], n + ' цвет оформление', () => save({ theme: k })]),
     ...[['one', 'одна строка'], ['two', 'две строки'], ['side', 'вкладки сбоку']].map(([k, n]) => ['Раскладка: ' + n, 'вид', () => save({ layout: k })]),
     ...[['max', 'Скорость'], ['balanced', 'Баланс'], ['memory', 'Память экономия'], ['game', 'Игра']].map(([k, n]) => ['Режим: ' + n.split(' ')[0], n, () => save({ mode: k })]),
@@ -956,7 +956,7 @@ function drawNet() {
   let text = '', cls = '', tip = '', now = '';
   if (state.restart && wants !== state.tunnel) { text = wants ? 'Перезапустить для VPN' : 'Перезапустить без VPN'; cls = 'bad'; tip = 'Заработает после перезапуска. Вкладки вернутся'; now = 'Сейчас не действует: нужен перезапуск.'; }
   else if (n.state === 'checking') { text = what + '…'; tip = now = 'Проверяю связь'; }
-  else if (n.state === 'fail') { text = what + ' не работает'; cls = 'bad'; tip = state.tunnel ? 'Искра не достучалась до ' + (state.settings.vpn ? 'WARP' : 'прокси') + '. Нажми, чтобы проверить ещё раз' : ''; now = state.tunnel ? 'Не работает: нет ответа. Проверь, запущена ли программа.' : 'Проверить не получилось: нет ответа.'; }
+  else if (n.state === 'fail') { text = what + ' не работает'; cls = 'bad'; tip = state.tunnel ? 'Qenix не достучался до ' + (state.settings.vpn ? 'WARP' : 'прокси') + '. Нажми, чтобы проверить ещё раз' : ''; now = state.tunnel ? 'Не работает: нет ответа. Проверь, запущена ли программа.' : 'Проверить не получилось: нет ответа.'; }
   else if (n.state === 'ok') { text = what + ' · ' + n.country; cls = 'good'; tip = 'Сайты видят страну: ' + country(n.country) + '. Нажми, чтобы проверить ещё раз'; now = (n.warp ? 'Связь идёт через WARP. ' : state.tunnel ? 'Связь идёт через прокси. ' : 'WARP сейчас не используется. ') + 'Сайты видят страну: ' + country(n.country) + '.'; }
   box.hidden = !text || (!state.tunnel && !wants); box.textContent = text; box.className = cls; box.title = tip;
   $('netnow').textContent = now; $('netnow').style.color = cls === 'bad' ? 'var(--hot)' : '';
@@ -969,8 +969,8 @@ function drawFresh() {
   $('defrow').hidden = !state.installed; $('dsrow').hidden = !state.discord; $('dsnote').textContent = state.discordNote;
   const { state: s, found: x } = state.fresh, badge = $('newer');
   badge.textContent = { found: 'Обновить', loading: 'Обновляю…', ready: 'Перезапустить' }[s] || ''; badge.hidden = !badge.textContent;
-  badge.title = s === 'ready' ? 'Новая версия установлена, вкладки вернутся' : x ? 'Искра ' + x.version + (x.notes ? '\n' + x.notes : '') : '';
-  $('uver').textContent = 'Искра ' + state.version;
+  badge.title = s === 'ready' ? 'Новая версия установлена, вкладки вернутся' : x ? 'Qenix ' + x.version + (x.notes ? '\n' + x.notes : '') : '';
+  $('uver').textContent = 'Qenix ' + state.version;
   $('unote').textContent = { checking: 'Ищу новую версию…', latest: 'У тебя последняя версия.', failed: 'Проверить не получилось. Посмотри, есть ли интернет.', found: x ? 'Есть версия ' + x.version + '. ' + x.notes : '', loading: 'Скачиваю и ставлю…', ready: 'Новая версия установлена, осталось перезапустить.' }[s] || 'Скачал архив? Нажми «Из файла», распаковывать не нужно.';
   $('ucheck').textContent = { found: 'Обновить', ready: 'Перезапустить' }[s] || 'Проверить'; $('ucheck').disabled = s === 'checking' || s === 'loading'; $('upick').hidden = s === 'loading' || s === 'ready';
 }
@@ -979,7 +979,7 @@ $('newer').onclick = () => { if (state.fresh.state !== 'loading') renew(); }; $(
 $('upick').onclick = () => $('ufile').click();
 $('ufile').onchange = (e) => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
-  if (file.size > 60e6) return notice('Это не архив Искры');
+  if (file.size > 60e6) return notice('Это не архив Qenix');
   const r = new FileReader(); r.onload = () => send('updateFile', { data: r.result.split(',')[1] || '' }); r.readAsDataURL(file);
 };
 

@@ -30,6 +30,8 @@ pub fn block_ads(_: &WebView, _: Rc<Blocking>, _: impl Fn() + 'static) {}
 pub fn download(url: &str, file: &Path) -> bool {
     std::process::Command::new("curl").args(["-fsSL", "-o"]).arg(file).arg(url).status().is_ok_and(|s| s.success())
 }
+pub fn note_version(_: &str) {}
+pub fn choose_default() {}
 pub fn reveal(file: &Path) {
     eprintln!("показать в папке: {}", file.display());
 }

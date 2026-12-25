@@ -197,7 +197,12 @@ fn replace(folder: &Path, files: &[(&str, Vec<u8>)]) -> std::io::Result<()> {
 /// Ставит программу из архива. Возвращает версию, работать она начнёт после перезапуска.
 pub fn install(bytes: &[u8]) -> Result<String, String> {
     let exe = exe().ok_or("Не нашёл, где лежит Искра")?;
-    install_to(exe.parent().unwrap_or(Path::new(".")), bytes, VERSION)
+    let folder = exe.parent().unwrap_or(Path::new("."));
+    let version = install_to(folder, bytes, VERSION)?;
+    if installed() {
+        crate::native::note_version(&version);
+    }
+    Ok(version)
 }
 
 fn install_to(folder: &Path, bytes: &[u8], current: &str) -> Result<String, String> {
@@ -211,6 +216,11 @@ fn install_to(folder: &Path, bytes: &[u8], current: &str) -> Result<String, Stri
     }
     replace(folder, &files).map_err(|_| "Не получилось заменить файлы. Перенеси папку Искры, например, на рабочий стол".to_string())?;
     Ok(version)
+}
+
+/// Поставлена ли Искра установщиком, а не просто распакована.
+pub fn installed() -> bool {
+    exe().is_some_and(|e| e.with_file_name("uninstall.exe").exists())
 }
 
 /// Убирает файлы прошлой версии. Вызывается, когда новая уже запустилась.

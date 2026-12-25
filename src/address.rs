@@ -52,6 +52,15 @@ pub fn resolve(input: &str, engine: &str) -> Option<String> {
         return None;
     }
 
+    // Путь к файлу, который открыли двойным щелчком: C:\папка\страница.html
+    if let [drive, b':', b'\\' | b'/', ..] = text.as_bytes() {
+        if drive.is_ascii_alphabetic() {
+            let mut url = Url::parse("file:///").ok()?;
+            url.path_segments_mut().ok()?.clear().extend(text.split(['\\', '/']));
+            return Some(url.into());
+        }
+    }
+
     // Полный адрес с разрешённой схемой. javascript: и data: сюда не попадают намеренно.
     if let Ok(url) = Url::parse(text) {
         let allowed = matches!(url.scheme(), "http" | "https" | "file");
@@ -114,6 +123,12 @@ mod tests {
 
     fn go(s: &str) -> String {
         resolve(s, "google").unwrap()
+    }
+
+    #[test]
+    fn windows_paths_open_as_files() {
+        assert_eq!(resolve(r"C:\Мои\a#1 b.html", "google").as_deref(), Some("file:///C:/%D0%9C%D0%BE%D0%B8/a%231%20b.html"));
+        assert!(resolve("c: что это", "google").unwrap().contains("google"));
     }
 
     #[test]

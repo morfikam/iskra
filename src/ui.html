@@ -86,9 +86,10 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 #ictl button.on{color:var(--hot)}
 #ictl svg{width:14px;height:14px}
 #iplay svg{fill:currentColor;stroke:none}
-@media(min-width:1000px){
+@media(min-width:1200px){
 .isle #strip{flex:none;width:calc(50vw - 134px - var(--nav,112px))}
 .isle #where{margin-left:auto}
+.isle[data-layout=one] #where{max-width:min(480px,calc(50vw - 134px - var(--rw,340px)))}
 .isle[data-layout=two] #strip{width:calc(50vw - 140px)}
 .isle[data-layout=two] #where{margin:0 auto}
 .isle[data-layout=side] #strip{width:232px}
@@ -96,7 +97,7 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 .isle[data-layout=side] #acts{margin-left:auto}
 }
 /* В узком окне остаётся тонкая полоска: места на название уже нет. */
-@media(max-width:999px){#island:not(.open){width:120px;height:14px;border-radius:0 0 9px 9px}#island:not(.open) #iopen{visibility:hidden}#island:not(.open) #bars{position:absolute;left:50%;transform:translateX(-50%);margin:0;height:7px}}
+@media(max-width:1199px){#island:not(.open){width:120px;height:14px;border-radius:0 0 9px 9px}#island:not(.open) #iopen{visibility:hidden}#island:not(.open) #bars{position:absolute;left:50%;transform:translateX(-50%);margin:0;height:7px}}
 #win{gap:0;margin-left:2px;align-self:stretch}
 #win>button{width:44px;height:100%;border-radius:0}
 #win>button svg{width:11px;height:11px;stroke-width:1.3}
@@ -286,7 +287,12 @@ tr.sys td{color:var(--dim)}
 @media(max-width:1000px){#moon{display:none}}
 @media(max-width:1240px){#mpads{display:none}}
 @media(max-width:920px){#disc{display:none}}
-@media(max-width:1100px){#mixb,#splitb{display:none!important}}
+#bar{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:7px;padding-bottom:16px}
+#bar button{display:flex;align-items:center;gap:10px;height:38px;padding:0 12px;background:var(--field);color:var(--dim);text-align:left}
+#bar button:hover{background:var(--line)}
+#bar button.on{color:var(--ink);box-shadow:inset 0 0 0 1.500px var(--hot)}
+#bar button.on svg{color:var(--hot)}
+#bar+*{border-top:1px solid var(--line)}
 /* Приватное окно узнаётся сразу */
 [data-theme=private]{--bg:#17131f;--bar:#201a2b;--field:#2f2740;--line:#3a3050;--dim:#a99fbd;--hot:#b79bff;--glow:#b79bff1f}
 #secret{text-align:center;margin-top:34px}
@@ -298,10 +304,18 @@ tr.sys td{color:var(--dim)}
 <div id="strip"><div id="tabs" role="tablist"></div><button id="add" title="Новая вкладка (Ctrl+T)" aria-label="Новая вкладка"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button></div>
 <div id="where"><input id="address" list="known" spellcheck="false" autocomplete="off" placeholder="Адрес или запрос" aria-label="Адрес или запрос"><button id="newer" hidden></button><button id="net" hidden></button><button id="login" title="Войти с сохранённым паролем" aria-label="Войти с сохранённым паролем"><svg viewBox="0 0 16 16"><circle cx="5.500" cy="8" r="3"/><path d="M8.500 8H14M12 8v2.500"/></svg></button><button id="reader" title="Режим чтения (F9)" aria-label="Режим чтения (F9)"><svg viewBox="0 0 16 16"><path d="M2.500 3.500h4a1.500 1.500 0 0 1 1.500 1.500v8a1.500 1.500 0 0 0-1.500-1.500h-4zM13.500 3.500h-4A1.500 1.500 0 0 0 8 5v8a1.500 1.500 0 0 1 1.500-1.500h4z"/></svg></button><button id="moon" title="Тёмный вид сайта" aria-label="Тёмный вид сайта"><svg viewBox="0 0 16 16"><path d="M13 9.500A5.500 5.500 0 0 1 6.500 3a5.500 5.500 0 1 0 6.500 6.500z"/></svg></button><button id="translate" title="Перевести страницу" aria-label="Перевести страницу"><svg viewBox="0 0 16 16"><path d="M2 4h7M5.500 2.500V4M8 4c-.6 2.500-2.600 4.500-5.500 5.500M3.500 6c.8 1.600 2.200 2.800 4 3.500M8 13.500l2.800-7 2.800 7M9 11.200h3.600"/></svg></button><button id="shield" title="Блокировка рекламы"><svg viewBox="0 0 16 16"><path d="M8 1.800l5 1.800v4c0 3.200-2.100 5.400-5 6.600-2.900-1.200-5-3.400-5-6.600v-4z"/></svg><span></span></button></div>
 <datalist id="known"></datalist>
-<div class="group" id="acts"><button id="star" title="В закладки (Ctrl+D)" aria-label="В закладки"><svg viewBox="0 0 16 16"><path d="M8 2l1.800 3.800 4.200.5-3.100 2.900.8 4.100L8 11.300l-3.700 2 .8-4.100L2 6.300l4.200-.5z"/></svg></button><button id="dl" title="Загрузки (Ctrl+J)" aria-label="Загрузки"><svg viewBox="0 0 16 16"><path d="M8 2.500v7.500M4.800 7L8 10.200 11.200 7M3 13.300h10"/></svg></button>
-<button id="mixb" title="Эквалайзер" aria-label="Эквалайзер"><svg viewBox="0 0 16 16"><path d="M4 2.500v11M8 2.500v11M12 2.500v11"/><path d="M2.300 6h3.400M6.300 10.500h3.400M10.300 5h3.400" stroke-width="2.600"/></svg></button>
-<button id="splitb" title="Две страницы рядом (F8)" aria-label="Две страницы рядом"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.500"/><path d="M8 3v10"/></svg></button>
-<button id="ai" title="Панель ИИ (Ctrl+K)" aria-label="Панель ИИ (Ctrl+K)"><svg viewBox="0 0 16 16"><path d="M8 2l1.400 4.600L14 8l-4.600 1.400L8 14l-1.400-4.600L2 8l4.600-1.400z"/></svg></button>
+<div class="group" id="acts"><button class="opt" data-b="star" id="star" title="В закладки (Ctrl+D)" aria-label="В закладки"><svg viewBox="0 0 16 16"><path d="M8 2l1.800 3.800 4.200.5-3.100 2.900.8 4.100L8 11.300l-3.700 2 .8-4.100L2 6.300l4.200-.5z"/></svg></button>
+<button class="opt" data-b="bookmarks" id="b-bookmarks" title="Закладки (Ctrl+B)" aria-label="Закладки"><svg viewBox="0 0 16 16"><path d="M4 2.500h8v11L8 10.700 4 13.500z"/></svg></button>
+<button class="opt" data-b="history" id="b-history" title="История (Ctrl+H)" aria-label="История"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.500"/><path d="M8 5v3.200l2 1.300"/></svg></button>
+<button class="opt" data-b="downloads" id="dl" title="Загрузки (Ctrl+J)" aria-label="Загрузки"><svg viewBox="0 0 16 16"><path d="M8 2.500v7.500M4.800 7L8 10.200 11.200 7M3 13.300h10"/></svg></button>
+<button class="opt" data-b="mixer" id="mixb" title="Эквалайзер" aria-label="Эквалайзер"><svg viewBox="0 0 16 16"><path d="M4 2.500v11M8 2.500v11M12 2.500v11"/><path d="M2.300 6h3.400M6.300 10.500h3.400M10.300 5h3.400" stroke-width="2.600"/></svg></button>
+<button class="opt" data-b="split" id="splitb" title="Две страницы рядом (F8)" aria-label="Две страницы рядом"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.500"/><path d="M8 3v10"/></svg></button>
+<button class="opt" data-b="ai" id="ai" title="Панель ИИ (Ctrl+K)" aria-label="Панель ИИ"><svg viewBox="0 0 16 16"><path d="M8 2l1.400 4.600L14 8l-4.600 1.400L8 14l-1.400-4.600L2 8l4.600-1.400z"/></svg></button>
+<button class="opt" data-b="files" id="b-files" title="Файлы страницы" aria-label="Файлы страницы"><svg viewBox="0 0 16 16"><rect x="2.500" y="3" width="11" height="10" rx="1.500"/><circle cx="6" cy="6.500" r="1"/><path d="M3 11.500l3.300-2.700 2.200 1.700 2.200-2.500 2.600 2.700"/></svg></button>
+<button class="opt" data-b="commands" id="b-commands" title="Команды (Ctrl+E)" aria-label="Команды"><svg viewBox="0 0 16 16"><path d="M3 4.500L6.500 8 3 11.500M8 12h5"/></svg></button>
+<button class="opt" data-b="logins" id="b-logins" title="Пароли" aria-label="Пароли"><svg viewBox="0 0 16 16"><circle cx="5.500" cy="8" r="3"/><path d="M8.500 8H14M12 8v2.500"/></svg></button>
+<button class="opt" data-b="tasks" id="b-tasks" title="Диспетчер задач (Shift+Esc)" aria-label="Диспетчер задач"><svg viewBox="0 0 16 16"><path d="M2 9h2.500l2-5 3 8 2-3H14"/></svg></button>
+<button class="opt" data-b="private" id="b-private" title="Приватное окно (Ctrl+Shift+N)" aria-label="Приватное окно"><svg viewBox="0 0 16 16"><path d="M2.500 7.500h11M5 7.500l.8-4h4.400l.8 4"/><circle cx="5" cy="11" r="1.800"/><circle cx="11" cy="11" r="1.800"/><path d="M6.800 11h2.400"/></svg></button>
 <button id="gear" title="Настройки" aria-label="Настройки"><svg viewBox="0 0 16 16"><path d="M2 5h6M12 5h2M2 11h2M8 11h6"/><circle cx="10" cy="5" r="2"/><circle cx="6" cy="11" r="2"/></svg></button>
 <button id="more" title="Ещё" aria-label="Ещё"><svg viewBox="0 0 16 16"><g fill="currentColor" stroke="none"><circle cx="3.300" cy="8" r="1.300"/><circle cx="8" cy="8" r="1.300"/><circle cx="12.700" cy="8" r="1.300"/></g></svg></button>
 <button id="who" aria-label="Профили"><span></span></button></div>
@@ -321,6 +335,8 @@ tr.sys td{color:var(--dim)}
 <div class="set"><div>Скругление углов<small>От острых до круглых</small></div><input type="range" id="round" min="0" max="180" step="10" aria-label="Скругление углов"></div>
 <div class="set"><div>Обои стартовой страницы<small>Картинка останется на компьютере</small></div><input type="range" id="walldim" min="0" max="80" step="5" title="Затемнение" aria-label="Затемнение обоев"><input type="file" id="wallfile" accept="image/*" hidden><div class="acts"><button class="act" id="wallpick">Выбрать</button><button class="act" id="walloff">Убрать</button></div></div>
 <label class="set"><div>Тёмный вид для всех сайтов<small>Луна в адресной строке меняет это для отдельного сайта</small></div><input type="checkbox" class="sw" id="s-darkSites"></label>
+<label class="set"><div>Островок<small>Чёлка сверху с музыкой и видео из другой вкладки</small></div><input type="checkbox" class="sw" id="s-island"></label>
+<div class="set"><div>Значки справа сверху<small id="barnote"></small></div><button class="act" id="barreset">Как было</button></div><div id="bar"></div>
 <div class="set"><div>Поисковик</div><select id="s-engine"></select></div>
 <div class="set"><div>Панель ИИ<small>Открывается по Ctrl+K рядом со страницей</small></div><select id="s-ai"></select></div>
 <label class="set"><div>Ответ ИИ при каждом поиске<small>Панель сама откроется с твоим запросом</small></div><input type="checkbox" class="sw" id="s-aiOnSearch"></label>
@@ -335,6 +351,7 @@ tr.sys td{color:var(--dim)}
 <div class="set"><div>Прокси или свой VPN-сервер<small>Нужна другая страна? Впиши адрес от своего провайдера, например, socks5://127.0.0.1:1080 или http://адрес:порт</small></div><input type="text" id="s-proxy" spellcheck="false" placeholder="адрес:порт" aria-label="Прокси"><input type="checkbox" class="sw" id="s-proxyOn" aria-label="Включить прокси"></div>
 <div class="set"><div>Каким браузером представляться<small>User-Agent. Открытые страницы загрузятся заново</small></div><select id="s-agent"></select></div>
 <h2>Обновления</h2>
+<div class="set" id="defrow"><div>Браузер по умолчанию<small>Windows покажет список, выбери в нём Искру</small></div><button class="act" id="setdef">Выбрать</button></div>
 <div class="set"><div><span id="uver"></span><small id="unote"></small></div><div class="acts"><input type="file" id="ufile" accept=".zip,application/zip" hidden><button class="act" id="upick">Из файла</button><button class="act" id="ucheck">Проверить</button></div></div>
 <div class="set"><div>Откуда брать<small>Проект на GitHub. Пустая строка означает morfikam/iskra. Чужой не вписывай: оттуда ставится программа</small></div><input type="text" id="s-updateFrom" spellcheck="false" placeholder="morfikam/iskra" aria-label="Проект на GitHub"></div>
 <label class="set"><div>Искать новую версию сама<small>При запуске и раз в 12 часов. Ставится только по твоему нажатию</small></div><input type="checkbox" class="sw" id="s-autoUpdate"></label>
@@ -550,7 +567,7 @@ window.render = (next) => {
   $('translate').title = state.translated ? 'Вернуть оригинал' : 'Перевести страницу';
   $('login').hidden = !state.logins[0]; $('logcount').textContent = state.logins[1] ? 'Сохранено: ' + state.logins[1] + '. ' : '';
   const [now, all] = state.downloads;
-  $('dl').hidden = !all; $('dl').classList.toggle('on', now > 0 || state.panel === 'downloads'); $('dl').title = now ? 'Скачивается файлов: ' + now : 'Загрузки (Ctrl+J)';
+  $('dl').classList.toggle('on', now > 0 || state.panel === 'downloads'); $('dl').title = now ? 'Скачивается файлов: ' + now : 'Загрузки (Ctrl+J)';
   $('needrestart').hidden = !state.restart;
   drawTabs();
   drawIsland();
@@ -576,7 +593,7 @@ window.render = (next) => {
   if (p === 'settings') drawSettings();
   if (p === 'profiles') drawProfiles();
   if (p === 'files' && (!before || before.panel !== p)) { $('flist').replaceChildren(); $('fnote').textContent = 'Смотрю, что есть на странице…'; }
-  drawSplit(); drawNet(); drawMixer(); drawFresh();
+  drawBar(); drawSplit(); drawNet(); drawMixer(); drawFresh();
   const me = state.profile || { name: '', color: 0 };
   $('who').firstChild.textContent = state.private ? '∗' : (me.name[0] || '?').toUpperCase(); $('who').style.setProperty('--g', state.private ? '#b79bff' : palette[me.color % palette.length]);
   $('who').title = state.private ? 'Приватное окно' : 'Профиль: ' + me.name; $('secret').hidden = !state.private;
@@ -791,13 +808,13 @@ function drawSettings() {
   if (document.activeElement !== $('s-proxy')) $('s-proxy').value = v.proxy;
   if (document.activeElement !== $('s-updateFrom')) $('s-updateFrom').value = v.updateFrom;
   $('s-engine').value = v.engine; $('s-ai').value = v.ai; $('s-sleepMinutes').value = v.sleepMinutes;
-  for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate']) $('s-' + k).checked = v[k];
+  for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate', 'island']) $('s-' + k).checked = v[k];
   for (const k of ['layout', 'theme', 'mode']) for (const b of $('s-' + k).children) b.classList.toggle('on', b.dataset.v === v[k]);
 }
 for (const k of ['layout', 'theme', 'mode']) $('s-' + k).onclick = (e) => { if (e.target.dataset.v) save({ [k]: e.target.dataset.v }); };
 $('s-engine').onchange = (e) => save({ engine: e.target.value }); $('s-ai').onchange = (e) => save({ ai: e.target.value });
 $('s-sleepMinutes').onchange = (e) => save({ sleepMinutes: +e.target.value });
-for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate']) $('s-' + k).onchange = (e) => save({ [k]: e.target.checked });
+for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate', 'island']) $('s-' + k).onchange = (e) => save({ [k]: e.target.checked });
 $('s-language').onchange = (e) => save({ language: e.target.value }); $('s-agent').onchange = (e) => save({ agent: e.target.value });
 const proxyOk = (t) => /^((https?|socks[45]):\/\/)?[a-z0-9][a-z0-9.-]*:\d{1,5}\/?$/i.test(t.trim());
 $('s-proxy').oninput = (e) => e.target.classList.toggle('bad', !!e.target.value.trim() && !proxyOk(e.target.value));
@@ -867,6 +884,32 @@ function clock() {
 }
 clock();
 
+// ---------- значки справа сверху ----------
+const usual = ['star', 'history', 'downloads', 'mixer', 'split', 'ai'], opts = [...document.querySelectorAll('.opt')];
+function drawBar() {
+  const v = state.settings, w = innerWidth, isle = !!state.island && w >= 1200 && v.layout !== 'two';
+  // В узком окне лишние значки прячутся сами, иначе не осталось бы места для адреса.
+  let room = Math.max(2, Math.floor((v.layout === 'two' ? w - 560 : isle ? w / 2 - 560 : w - 700) / 34));
+  for (const b of opts) {
+    const k = b.dataset.b, on = v.bar.includes(k) && room > 0; if (on) room--;
+    // Идущую загрузку показываем всегда, чтобы её не потерять.
+    b.hidden = !(on || (k === 'downloads' && state.downloads[0] > 0));
+    if (!['star', 'downloads', 'mixer', 'split', 'ai', 'private'].includes(k)) b.classList.toggle('on', state.panel === k);
+  }
+  document.documentElement.style.setProperty('--rw', $('acts').offsetWidth + $('win').offsetWidth + 14 + 'px');
+  if (state.panel !== 'settings') return;
+  $('barnote').textContent = room > 0 || !opts.some((b) => v.bar.includes(b.dataset.b) && b.hidden) ? 'Нажми, чтобы добавить или убрать. Настройки, меню и профиль остаются всегда' : 'Окно узкое, поэтому видны не все выбранные значки';
+  if (!$('bar').children.length) for (const b of opts) {
+    const c = el('button'); c.dataset.b = b.dataset.b; c.innerHTML = b.innerHTML; c.append(el('span', '', b.getAttribute('aria-label'))); c.setAttribute('role', 'switch');
+    c.onclick = () => { const list = state.settings.bar, k = c.dataset.b; save({ bar: list.includes(k) ? list.filter((x) => x !== k) : [...list, k] }); };
+    $('bar').append(c);
+  }
+  for (const c of $('bar').children) { const on = v.bar.includes(c.dataset.b); c.classList.toggle('on', on); c.setAttribute('aria-checked', on); }
+}
+for (const b of opts) if (b.id.startsWith('b-')) b.onclick = () => (b.dataset.b === 'private' ? send('private') : send('panel', { name: b.dataset.b }));
+$('barreset').onclick = () => save({ bar: usual });
+addEventListener('resize', () => state && drawBar());
+
 // ---------- две страницы рядом ----------
 function drawSplit() {
   const s = state.split, show = s && !state.panel;
@@ -909,7 +952,9 @@ function drawNet() {
 $('net').onclick = () => send($('net').textContent.startsWith('Перезапустить') ? 'restart' : 'netCheck');
 
 // ---------- обновление ----------
+$('setdef').onclick = () => send('chooseDefault');
 function drawFresh() {
+  $('defrow').hidden = !state.installed;
   const { state: s, found: x } = state.fresh, badge = $('newer');
   badge.textContent = { found: 'Обновить', loading: 'Обновляю…', ready: 'Перезапустить' }[s] || ''; badge.hidden = !badge.textContent;
   badge.title = s === 'ready' ? 'Новая версия установлена, вкладки вернутся' : x ? 'Искра ' + x.version + (x.notes ? '\n' + x.notes : '') : '';

@@ -81,6 +81,10 @@ pub struct Settings {
     /// Насколько затемнить картинку, %.
     pub wallpaper_dim: u8,
     pub vpn: bool,
+    /// Показывать островок с музыкой и видео.
+    pub island: bool,
+    /// Значки справа сверху, коды из ui.html.
+    pub bar: Vec<String>,
     /// Искать новые версии самостоятельно.
     pub auto_update: bool,
     /// Откуда брать обновления: `ник/проект` на GitHub.
@@ -120,6 +124,8 @@ impl Default for Settings {
             wallpaper: 0,
             wallpaper_dim: 35,
             vpn: false,
+            island: true,
+            bar: ["star", "history", "downloads", "mixer", "split", "ai"].map(String::from).into(),
             auto_update: true,
             update_from: String::new(),
             system_frame: false,

@@ -1,6 +1,6 @@
 [package]
 name = "iskra"
-version = "0.9.4"
+version = "0.9.5"
 default-run = "iskra"
 edition = "2021"
 description = "Небольшой браузер на Rust (wry + tao)"
@@ -44,6 +44,7 @@ windows = { version = "0.62", features = [
     "Win32_System_LibraryLoader",
     "Win32_System_Performance",
     "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Accessibility",

@@ -236,6 +236,7 @@ enum UiCommand {
     Vpn,
     NetCheck,
     UpdateCheck,
+    ChooseDefault,
     UpdateNow,
     UpdateFile { data: String },
     More,
@@ -399,6 +400,7 @@ struct UiState<'a> {
     net: &'a Net,
     fresh: &'a Fresh,
     version: &'static str,
+    installed: bool,
     /// Идёт ли связь этого запуска через прокси или VPN.
     tunnel: bool,
     profile: Option<&'a Profile>,
@@ -569,6 +571,7 @@ struct App {
     probe_at: Option<Instant>,
     net: Net,
     fresh: Fresh,
+    installed: bool,
     update_at: Option<Instant>,
     /// Группа, которой нужно дать имя.
     want_name: Option<u32>,
@@ -744,6 +747,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         probe_at: None,
         net: Net { state: "off", ..Default::default() },
         fresh: Fresh::default(),
+        installed: update::installed(),
         // Не мешаем запуску: новую версию ищем чуть позже.
         update_at: Some(Instant::now() + Duration::from_secs(if cfg!(debug_assertions) { 2 } else { 40 })),
         ready_ms: 0,
@@ -1436,6 +1440,7 @@ impl App {
             item(8, "Пароли"),
             item(9, "Команды\tCtrl+E"),
             item(10, "Диспетчер задач\tShift+Esc"),
+            item(13, "Настройки"),
             Line,
             item(11, "Приватное окно\tCtrl+Shift+N"),
             item(12, "Профили"),
@@ -1457,6 +1462,11 @@ impl App {
                 }
             }
             Some(11) => self.key("private"),
+            Some(13) => {
+                if self.panel.as_deref() != Some("settings") {
+                    self.key("settings");
+                }
+            }
             Some(n @ 20..=22) => self.pick_text(QUESTIONS[n as usize - 20].1),
             _ => {}
         }
@@ -2181,7 +2191,7 @@ impl App {
     }
 
     fn unfold_island(&mut self) {
-        if self.island.is_none_or(|id| self.visible(id)) || self.fullscreen {
+        if !self.store.data.settings.island || self.island.is_none_or(|id| self.visible(id)) || self.fullscreen {
             return;
         }
         if let Some(open) = &mut self.island_open {
@@ -2508,7 +2518,7 @@ impl App {
                 island: self
                     .tabs
                     .iter()
-                    .find(|t| Some(t.id) == self.island && !self.visible(t.id))
+                    .find(|t| self.store.data.settings.island && Some(t.id) == self.island && !self.visible(t.id))
                     .map(|t| Island {
                         title: match (t.track.title.as_str(), t.track.artist.as_str()) {
                             ("", _) => t.title.clone(),
@@ -2535,6 +2545,7 @@ impl App {
                 net: &self.net,
                 fresh: &self.fresh,
                 version: update::VERSION,
+                installed: self.installed,
                 tunnel: tunnel(),
                 profile: self.profiles.iter().find(|p| p.id == self.place.id),
                 profiles: &self.profiles,
@@ -3079,6 +3090,7 @@ impl App {
                 }
                 let new = &self.store.data.settings;
                 let dark = old.dark_sites != new.dark_sites;
+                let no_island = old.island && !new.island;
                 if old.save_passwords != new.save_passwords {
                     for view in self.tabs.iter().filter_map(|t| t.view.as_ref()) {
                         native::offer_passwords(view, new.save_passwords && !self.place.private);
@@ -3089,6 +3101,9 @@ impl App {
                 }
                 for tab in &self.tabs {
                     self.update_blocking(tab.id);
+                }
+                if no_island {
+                    self.fold_island();
                 }
                 if dark {
                     // Исключения относились к прежнему выбору.
@@ -3172,6 +3187,7 @@ impl App {
             }
             UiCommand::NetCheck => self.check_net(),
             UiCommand::UpdateCheck => self.check_update(true),
+            UiCommand::ChooseDefault => native::choose_default(),
             UiCommand::UpdateNow => self.install_update(None),
             UiCommand::UpdateFile { data } => match from_base64(&data) {
                 Some(bytes) => self.install_update(Some(bytes)),

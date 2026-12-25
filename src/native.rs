@@ -227,6 +227,25 @@ pub fn download(url: &str, file: &Path) -> bool {
     unsafe { URLDownloadToFileW(None, &HSTRING::from(url), &HSTRING::from(file), 0, None) }.is_ok()
 }
 
+/// Пишет новую версию в список приложений Windows. Если Искру не устанавливали, строки там нет.
+pub fn note_version(version: &str) {
+    use windows::Win32::System::Registry::{RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ};
+    let path = HSTRING::from("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Iskra");
+    let mut key = HKEY::default();
+    unsafe {
+        if RegOpenKeyExW(HKEY_CURRENT_USER, &path, None, KEY_SET_VALUE, &mut key).is_ok() {
+            let text: Vec<u8> = version.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+            let _ = RegSetValueExW(key, &HSTRING::from("DisplayVersion"), None, REG_SZ, Some(&text));
+            let _ = windows::Win32::System::Registry::RegCloseKey(key);
+        }
+    }
+}
+
+/// Открывает настройки Windows, где выбирают браузер по умолчанию.
+pub fn choose_default() {
+    let _ = std::process::Command::new("explorer.exe").arg("ms-settings:defaultapps?registeredAppUser=Iskra").spawn();
+}
+
 /// Открывает папку и выделяет в ней файл. Сам файл не запускает.
 pub fn reveal(file: &Path) {
     use std::os::windows::process::CommandExt;

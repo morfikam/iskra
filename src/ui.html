@@ -1,0 +1,1083 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>Искра</title>
+<style>
+:root,[data-theme=ash]{--bg:#141618;--bar:#1c1f22;--field:#262a2e;--ink:#eceeef;--dim:#8f979d;--line:#2d3236;--hot:#ff7a3d;--hover:#ffffff12;--glow:#ff7a3d1f;color-scheme:dark}
+[data-theme=light]{--bg:#e3e5e4;--bar:#f8f9f8;--field:#e9ebea;--ink:#1c2021;--dim:#646c70;--line:#d2d6d5;--hot:#c4440f;--hover:#0000000e;--glow:#ff7a3d24;color-scheme:light}
+[data-theme=night]{--bg:#000;--bar:#0b0b0c;--field:#191a1c;--line:#222427;--hot:#f2f2f2;--glow:#ffffff0d}
+[data-theme=sea]{--bg:#0b1a24;--bar:#11242f;--field:#1a323f;--line:#213c4a;--dim:#86a3b1;--hot:#4cc3e8;--glow:#4cc3e81c}
+[data-theme=forest]{--bg:#0f1b14;--bar:#16251c;--field:#203428;--line:#294032;--dim:#8ea897;--hot:#7ed07f;--glow:#7ed07f1a}
+[data-theme=cherry]{--bg:#1f0f15;--bar:#2a161d;--field:#3a2029;--line:#472a34;--dim:#b8939f;--hot:#ff7d9c;--glow:#ff7d9c1c}
+[data-theme=own]{--ink:var(--oi);--bg:var(--ob);--bar:var(--ox,color-mix(in oklab,var(--ob) 93%,var(--oi)));--field:var(--of,color-mix(in oklab,var(--bar) 92%,var(--oi)));--line:color-mix(in oklab,var(--bar) 86%,var(--oi));--dim:color-mix(in oklab,var(--oi) 64%,var(--bar));--hot:var(--oa);--hover:color-mix(in srgb,var(--oi) 9%,transparent);--glow:color-mix(in srgb,var(--oa) 14%,transparent)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font:13px/1.35 "Segoe UI Variable Text","Segoe UI",Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);user-select:none;cursor:default}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;border-radius:calc(8px*var(--k,1))}
+button:hover:not(:disabled){background:var(--hover)}
+button:disabled{opacity:.3}
+:focus-visible{outline:2px solid var(--hot);outline-offset:-2px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* Шапка: одни и те же части расставляются по-разному в трёх раскладках. */
+#top{position:absolute;inset:0 0 auto;display:flex;align-items:center;height:46px;padding-left:6px;gap:4px}
+.group{display:flex;align-items:center;gap:2px;flex:none}
+.group>button{width:32px;height:32px;display:grid;place-items:center;flex:none}
+.group>button.on{color:var(--hot)}
+#star.on svg{fill:currentColor}
+/* Чем больше вкладок, тем больше места они забирают у адресной строки. */
+#strip{display:flex;align-items:center;gap:3px;min-width:0;flex:1 1 max(55%,var(--need,0px));height:100%}
+#tabs{display:flex;min-width:0;gap:3px;overflow:auto hidden;scrollbar-width:none}
+#tabs::-webkit-scrollbar{display:none}
+.tab{container-type:inline-size;width:190px;min-width:38px;flex:0 1 190px;height:32px;display:flex;align-items:center;gap:8px;padding:0 5px 0 9px;border-radius:calc(9px*var(--k,1));color:var(--dim);overflow:hidden}
+.tab:hover{background:var(--hover)}
+.tab.on{background:var(--field);color:var(--ink);flex-shrink:.3;min-width:120px}
+.tab .name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab .x{width:20px;height:20px;display:none;place-items:center;flex:none;border-radius:calc(6px*var(--k,1))}
+.tab .x svg{width:10px;height:10px}
+.tab.on .x,.tab:hover .x{display:grid}
+/* В узкой вкладке крестик закрыл бы значок, и её нельзя было бы выбрать.
+   Он есть у текущей вкладки, а остальные закрываются колёсиком. */
+@container (max-width:50px){.tab:not(.on) .x{display:none!important}}
+.chip{flex:none;align-self:center;height:24px;max-width:150px;padding:0 9px;border-radius:calc(8px*var(--k,1));background:var(--g);color:#101214;font-weight:620;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.chip:hover{background:color-mix(in srgb,var(--g) 85%,#fff)!important}
+.chip:empty{width:14px;height:14px;padding:0;border-radius:50%}
+.chip input{width:104px;border:0;background:none;color:#101214;font:inherit;outline:0;padding:0}
+.tab[style]{box-shadow:inset 0 -2px var(--g)}
+.tab.zz{opacity:.5}
+.tab.zz .ico{filter:grayscale(1)}
+.ico{width:16px;height:16px;flex:none;border-radius:5px;display:grid;place-items:center;font-size:10px;font-weight:650;background:var(--field);color:var(--dim);overflow:hidden}
+.tab.on .ico{background:var(--bar)}
+.ico img{width:16px;height:16px;display:block}
+.busy .ico{border-radius:50%;background:none!important;border:2px solid var(--line);border-top-color:var(--hot);animation:r .9s steps(9) infinite}
+.busy .ico>*{display:none}
+@keyframes r{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#add{width:30px;height:30px;display:grid;place-items:center;flex:none}
+#where{flex:1 1 40%;min-width:200px;max-width:480px;margin-left:auto;height:32px;display:flex;align-items:center;background:var(--field);border:1px solid transparent;border-radius:calc(9px*var(--k,1))}
+#where:focus-within{border-color:var(--hot)}
+#address{flex:1;min-width:0;height:100%;border:0;background:none;padding:0 12px;user-select:text;outline:0}
+#login,#translate,#reader,#moon{width:25px;height:24px;display:grid;place-items:center;color:var(--dim);margin-right:2px}
+#login{color:var(--hot)!important}
+#moon.on,#translate.on{color:var(--hot)}
+#shield{height:24px;min-width:28px;padding:0 6px;margin-right:4px;display:flex;align-items:center;gap:4px;color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}
+#shield svg{width:14px;height:14px}
+#shield.on{color:var(--hot)}
+/* Чёлка по центру окна. Соседи расступаются, чтобы она ничего не закрывала. */
+#island{position:absolute;z-index:4;top:0;left:50%;width:236px;height:34px;transform:translateX(-50%);display:flex;align-items:center;padding:0 12px;
+  background:#000;color:#fff;border-radius:0 0 17px 17px;transition:width .22s cubic-bezier(.2,.9,.3,1),height .22s cubic-bezier(.2,.9,.3,1)}
+#island::before,#island::after{content:"";position:absolute;top:0;width:9px;height:9px;background:radial-gradient(circle at 0 100%,transparent 8.5px,#000 9px)}
+#island::before{left:-9px}
+#island::after{right:-9px;transform:scaleX(-1)}
+#island.open{width:var(--isle);height:40px;border-radius:0}
+#island.open.sound{border-radius:0 0 18px 18px}
+#iopen{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:100%;border-radius:0;background:none!important}
+#iopen .name{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:550}
+#iopen .ico{width:18px;height:18px}
+#iopen .ico img{width:100%;height:100%;object-fit:cover}
+#bars{display:flex;align-items:center;gap:2px;height:14px;margin-left:10px}
+#bars i{width:3px;height:100%;border-radius:2px;background:var(--hot);transform:scaleY(.25)}
+.open #bars{display:none}
+#ictl{display:none;gap:2px}
+.open #ictl{display:flex}
+#ictl button{width:30px;height:28px;display:grid;place-items:center;border-radius:calc(8px*var(--k,1));color:#fffc}
+#ictl button:hover{background:#ffffff24;color:#fff}
+#ictl button.on{color:var(--hot)}
+#ictl svg{width:14px;height:14px}
+#iplay svg{fill:currentColor;stroke:none}
+@media(min-width:1000px){
+.isle #strip{flex:none;width:calc(50vw - 134px - var(--nav,112px))}
+.isle #where{margin-left:auto}
+.isle[data-layout=two] #strip{width:calc(50vw - 140px)}
+.isle[data-layout=two] #where{margin:0 auto}
+.isle[data-layout=side] #strip{width:232px}
+.isle[data-layout=side] #where{flex:none;width:calc(50vw - 134px - 236px);margin-left:0}
+.isle[data-layout=side] #acts{margin-left:auto}
+}
+/* В узком окне остаётся тонкая полоска: места на название уже нет. */
+@media(max-width:999px){#island:not(.open){width:120px;height:14px;border-radius:0 0 9px 9px}#island:not(.open) #iopen{visibility:hidden}#island:not(.open) #bars{position:absolute;left:50%;transform:translateX(-50%);margin:0;height:7px}}
+#win{gap:0;margin-left:2px;align-self:stretch}
+#win>button{width:44px;height:100%;border-radius:0}
+#win>button svg{width:11px;height:11px;stroke-width:1.3}
+#close:hover{background:#d3302f!important;color:#fff}
+[data-layout=two] #top{height:84px;display:grid;grid-template:38px 46px/auto 1fr auto auto;gap:0 4px}
+[data-layout=two] #strip{grid-area:1/1/2/4;padding-top:4px}
+[data-layout=two] #win{grid-area:1/4;height:38px;justify-self:end}
+[data-layout=two] #nav{grid-area:2/1}
+[data-layout=two] #where{grid-area:2/2;max-width:760px;width:100%;margin:0 auto}
+[data-layout=two] #acts{grid-area:2/4;padding-right:8px;justify-self:end}
+[data-layout=two] #top{grid-template-columns:auto 1fr auto auto}
+[data-layout=side] #strip{position:absolute;top:50px;left:0;width:232px;height:calc(100vh - 56px);flex-direction:column;align-items:stretch;padding:0 8px 0 6px;overflow:hidden auto}
+[data-layout=side] #tabs{flex-direction:column;gap:2px;overflow:visible}
+[data-layout=side] .chip{align-self:flex-start;margin:6px 0 2px 4px}
+[data-layout=side] .tab[style]{box-shadow:inset 2px 0 var(--g)}
+[data-layout=side] .tab{width:auto;flex:none;height:34px}
+[data-layout=side] #add{width:100%;height:34px;display:flex;align-items:center;gap:8px;padding:0 9px;color:var(--dim)}
+[data-layout=side] #add::after{content:"Новая вкладка"}
+[data-layout=side] #nav{width:222px}
+[data-layout=side] #where{flex:1 1 100%;min-width:110px;max-width:640px;margin:0 auto 0 0}
+
+/* Только в шапке: ниже её закрыла бы страница. */
+#toast{position:absolute;z-index:5;top:6px;left:50%;transform:translate(-50%,-8px);max-width:60%;height:34px;line-height:34px;padding:0 16px;border-radius:calc(10px*var(--k,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--ink);color:var(--bg);opacity:0;pointer-events:none;transition:.18s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+main:focus{outline:0}
+main{position:absolute;top:var(--top);left:max(var(--left),var(--edge));right:calc(var(--edge) + var(--ai));bottom:calc(var(--edge) + var(--dock));overflow:auto;background:var(--bar);border-radius:calc(10px*var(--k,1))}
+#start{background:radial-gradient(60% 55% at 50% 34%,var(--glow),transparent),var(--bar)}
+.wrap{max-width:660px;margin:0 auto;padding:11vh 24px 40px}
+.panel .wrap{max-width:720px;padding-top:32px}
+#start.wall{background:linear-gradient(rgb(0 0 0/var(--wd)) 0 0),var(--wp) center/cover}
+#start.wall #clock,#start.wall #date,#start.wall .hint,#start.wall .tile span:last-child{color:#fff;text-shadow:0 1px 8px #000a}
+#start.wall #find{background:#000000a0;border-color:#ffffff33;color:#fff}
+#start.wall #find::placeholder{color:#ffffffb0}
+#clock{font-size:76px;font-weight:250;letter-spacing:-.04em;line-height:1;text-align:center;font-variant-numeric:tabular-nums}
+#date{text-align:center;color:var(--dim);margin:8px 0 34px}
+#find{display:block;width:100%;height:50px;border:1px solid var(--line);border-radius:calc(14px*var(--k,1));background:var(--field);padding:0 18px;font-size:16px;outline:0;user-select:text}
+#find:focus{border-color:var(--hot)}
+#tiles{display:grid;grid-template-columns:repeat(auto-fit,84px);justify-content:center;gap:6px;margin-top:30px}
+.tile{display:grid;justify-items:center;gap:8px;padding:12px 4px 10px;min-width:0}
+.tile .ico{width:44px;height:44px;border-radius:calc(13px*var(--k,1));font-size:18px}
+.tile .ico img{width:24px;height:24px}
+.tile span:last-child{max-width:100%;font-size:12px;color:var(--dim)}
+.tile span:last-child,.row .t,.row .u{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hint{color:var(--dim);line-height:1.6}
+#empty{text-align:center;margin-top:34px}
+h1{font-size:25px;font-weight:620;letter-spacing:-.02em;margin:0}
+.head{display:flex;gap:10px;align-items:center;margin-bottom:16px}
+.head h1{flex:1}
+.head input{height:34px;width:200px;border:1px solid var(--line);border-radius:calc(9px*var(--k,1));background:none;padding:0 12px;outline:0;user-select:text}
+.head input:focus{border-color:var(--hot)}
+.head button,.act{height:34px;padding:0 12px;color:var(--hot)}
+.day{color:var(--dim);margin:20px 0 4px;padding:0 10px}
+.row{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:calc(9px*var(--k,1))}
+.row:hover{background:var(--hover)}
+.row .t{flex:0 1 auto;max-width:60%}
+.row .u{flex:1;min-width:0;color:var(--dim)}
+.row time{color:var(--dim);font-variant-numeric:tabular-nums;flex:none}
+.row .x{width:24px;height:24px;display:grid;place-items:center;flex:none;color:var(--dim)}
+.row .x svg{width:10px;height:10px}
+.set{display:flex;align-items:center;gap:20px;padding:14px 0;border-top:1px solid var(--line)}
+.set>div:first-child{flex:1}
+.set small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+select{background:var(--field);border:0;border-radius:calc(8px*var(--k,1));padding:7px 10px}
+.seg{display:flex;background:var(--field);border-radius:calc(10px*var(--k,1));padding:3px}
+.seg button{padding:6px 12px;color:var(--dim)}
+.seg button.on{background:var(--bar);color:var(--ink)}
+.dots{display:flex;gap:8px}
+#own{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding-bottom:16px}
+#own label{display:grid;gap:8px;padding:8px 8px 9px;border-radius:calc(11px*var(--k,1));background:var(--field);font-size:12px;text-align:center}
+#own label:hover{background:var(--line)}
+#own input{width:100%;height:38px;padding:0;border:0;background:none}
+#own input::-webkit-color-swatch-wrapper{padding:0}
+#own input::-webkit-color-swatch{border:1px solid var(--line);border-radius:calc(8px*var(--k,1))}
+#ownhint{color:var(--hot);margin:0 0 16px}
+#own+*{border-top:0}
+@media(max-width:760px){#own{grid-template-columns:repeat(3,1fr)}}
+.dots button{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);background:linear-gradient(135deg,var(--bg) 50%,var(--hot) 50%)!important}
+.dots button.on{outline:2px solid var(--ink);outline-offset:2px}
+.sw{appearance:none;width:40px;height:23px;margin:0;border-radius:calc(12px*var(--k,1));background:var(--field);position:relative;transition:.15s;flex:none}
+.sw::after{content:"";position:absolute;inset:3px auto 3px 3px;width:17px;border-radius:50%;background:var(--dim);transition:.15s}
+.sw:checked{background:var(--hot)}
+.sw:checked::after{transform:translateX(17px);background:var(--bg)}
+#aihead{position:absolute;top:var(--top);right:var(--edge);width:calc(var(--ai) - 1px);height:40px;display:flex;align-items:center;padding:0 4px 0 12px;background:var(--bar);border-radius:10px 10px 0 0}
+#aihead b{flex:1;font-weight:600}
+#aihead button{width:30px;height:30px;display:grid;place-items:center}
+#aihead svg{width:13px;height:13px}
+#ask{width:100%;height:50px;border:1px solid var(--hot);border-radius:calc(14px*var(--k,1));background:var(--field);padding:0 18px;font-size:16px;outline:0;user-select:text}
+.cmd{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;border-radius:calc(10px*var(--k,1));text-align:left}
+.cmd span:nth-child(2){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmd small{color:var(--dim)}
+.cmd.on{background:var(--field)}
+.set input[type=color]{width:44px;height:32px;padding:2px;border:1px solid var(--line);border-radius:calc(9px*var(--k,1));background:none}
+.set input[type=range]{width:150px;accent-color:var(--hot)}
+.down{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--line)}
+.down>div{flex:1;min-width:0}
+.down b{display:block;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.down span{color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.down i{display:block;height:3px;margin-top:7px;border-radius:2px;background:linear-gradient(var(--hot) 0 0) 0/var(--at) 100% no-repeat var(--field)}
+.set input[type=text]{width:220px;height:34px;border:1px solid var(--line);border-radius:calc(9px*var(--k,1));background:none;padding:0 12px;outline:0;user-select:text}
+.set input[type=text]:focus{border-color:var(--hot)}
+.set input.bad{border-color:#d3302f}
+.acts{display:flex}
+h2{font-size:15px;font-weight:620;margin:34px 0 10px}
+#needrestart{display:flex;align-items:center;gap:12px;padding:6px 6px 6px 16px;margin-bottom:16px;border-radius:calc(10px*var(--k,1));background:var(--field)}
+#needrestart span{flex:1}
+#tasks .wrap{max-width:860px}
+#sums{display:flex;gap:34px;margin:4px 0 22px}
+#sums b{display:block;font-size:24px;font-weight:560;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#sums span{color:var(--dim)}
+table{width:100%;border-collapse:collapse}
+th{font-weight:400;color:var(--dim);text-align:left;padding:6px 10px}
+td{padding:7px 10px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
+td:first-child{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+td:nth-child(2){color:var(--dim)}
+th:nth-child(n+3),td:nth-child(n+3){text-align:right}
+td button{padding:3px 8px;color:var(--hot)}
+tr.sys td{color:var(--dim)}
+/* Две страницы рядом */
+#sline{position:absolute;height:3px;background:var(--hot);border-radius:2px;top:var(--top)}
+#divide{position:absolute;top:var(--top);width:8px;bottom:calc(var(--edge) + var(--dock));cursor:ew-resize;touch-action:none}
+#divide::after{content:"";position:absolute;left:3px;top:calc(50% - 22px);width:2px;height:44px;border-radius:2px;background:var(--dim)}
+#divide:hover::after,#divide.on::after{background:var(--hot)}
+/* Профиль и VPN */
+#who span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:var(--g);color:#101214}
+#net,#newer{height:22px;padding:0 8px;margin-right:4px;font-size:11px;font-weight:600;white-space:nowrap;color:var(--dim);background:var(--bar)}
+#newer{background:var(--hot);color:var(--bg)}
+#newer:hover{background:var(--hot)!important;opacity:.85}
+#net.good{color:#4fbf74}
+#net.bad{color:#ff6b61}
+[data-theme=light] #net.good{color:#17753a}[data-theme=light] #net.bad{color:#b3261e}
+.prof{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.prof .face{width:36px;height:36px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--g);color:#101214}
+.prof input{flex:1;min-width:0;height:34px;border:1px solid transparent;border-radius:calc(9px*var(--k,1));background:none;padding:0 8px;font-weight:550;outline:0;user-select:text}
+.prof input:hover{border-color:var(--line)}.prof input:focus{border-color:var(--hot)}
+.prof small{color:var(--dim)}
+#pnew{display:flex;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+#pname{flex:1;height:38px;border:1px solid var(--line);border-radius:calc(9px*var(--k,1));background:none;padding:0 12px;outline:0;user-select:text}
+#pname:focus{border-color:var(--hot)}
+/* Файлы страницы */
+#files .wrap{max-width:900px}
+#flist{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.pic{display:flex;flex-direction:column;border-radius:calc(12px*var(--k,1));background:var(--field);overflow:hidden}
+.pic>div{height:128px;display:grid;place-items:center;color:var(--dim);background:var(--bg)}
+.pic img{width:100%;height:128px;object-fit:contain;display:block}
+.pic p{display:flex;align-items:center;margin:0;padding:4px 4px 4px 12px;color:var(--dim);font-size:12px}
+.pic p span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Эквалайзер */
+#dock{position:absolute;left:var(--edge);right:var(--edge);bottom:var(--edge);height:calc(var(--dock) - 6px);display:flex;align-items:stretch;justify-content:space-between;gap:22px;padding:16px 46px 16px 18px;background:var(--bar);border-radius:calc(10px*var(--k,1));overflow:hidden}
+#mhead{flex:0 1 210px;min-width:150px;display:flex;flex-direction:column;gap:3px}
+#mart{width:38px;height:38px;border-radius:calc(9px*var(--k,1));background:var(--field) center/cover;margin-bottom:5px;display:grid;place-items:center}
+#mhead b,#msite{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mhead b{font-weight:600}
+#msite{color:var(--dim);font-size:12px}
+#msite.warn{color:#ff8f6b;white-space:normal;line-height:1.3}
+[data-theme=light] #msite.warn{color:#a8380b}
+#mon{display:flex;align-items:center;gap:10px;margin-top:auto}
+#mpre{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px}
+#mpre button{height:23px;font-size:12px;background:var(--field)}
+#mpre button:hover{background:var(--line)}
+#mfade{display:flex;gap:6px;align-items:stretch;flex:none}
+#mvol{position:relative;width:34px;cursor:ns-resize;touch-action:none;background:linear-gradient(var(--line) 0 0) center/4px 100% no-repeat;border-radius:calc(8px*var(--k,1))}
+#mvol i{position:absolute;left:1px;width:32px;height:18px;border-radius:5px;background:linear-gradient(var(--bg) 0 0) center/70% 2px no-repeat,var(--ink)}
+#mlev{width:5px;border-radius:3px;background:linear-gradient(0deg,var(--hot) calc(var(--l,0)*100%),var(--field) 0)}
+#mknobs{display:flex;flex-wrap:wrap;width:206px;gap:6px 6px;align-content:center;justify-content:center;flex:none}
+.knob{width:64px;display:grid;justify-items:center;gap:3px;color:var(--dim);font-size:11.500px;border-radius:calc(9px*var(--k,1));padding:2px 0;touch-action:none;cursor:ns-resize}
+.knob svg{width:50px;height:50px;stroke-width:3.500}
+.knob:hover{color:var(--ink)}
+#disc{position:relative;width:184px;height:184px;flex:none;align-self:center;border-radius:50%;cursor:pointer;touch-action:none;background:conic-gradient(var(--hot) calc(var(--p,0)*1turn),var(--field) 0)}
+#plate{position:absolute;inset:7px;border-radius:50%;background:radial-gradient(circle,transparent 31%,#0000 31.500%),conic-gradient(from 40deg,#fff0 0 8%,#ffffff1f 13%,#fff0 18% 50%,#ffffff1f 60%,#fff0 68%),repeating-radial-gradient(circle,#0c0d0e 0 2px,#1d1f21 2.500px 3.500px)}
+#plate.spin{animation:r 2.400s linear infinite}
+#mplay{position:absolute;inset:62px;border-radius:50%;background:var(--hot) center/cover!important;color:var(--bg);display:grid;place-items:center}
+#mplay svg{width:20px;height:20px;fill:currentColor;stroke:none}
+#mfx{flex:0 1 220px;min-width:150px;display:flex;flex-direction:column;gap:10px}
+#mfx>div:first-child{display:flex;align-items:center;gap:10px}
+#mfx select{flex:1;min-width:0}
+#pad{flex:1;position:relative;border-radius:calc(10px*var(--k,1));cursor:crosshair;touch-action:none;background:linear-gradient(var(--line) 0 0) center/1px 100% no-repeat,linear-gradient(var(--line) 0 0) center/100% 1px no-repeat,var(--field)}
+#pad i{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border-radius:50%;border:2px solid var(--dim);pointer-events:none}
+#pad.on i{background:var(--hot);border-color:var(--hot)}
+#mpads{flex:0 1 330px;min-width:240px;display:grid;grid-template:1fr 1fr/repeat(4,1fr);gap:7px}
+#mpads button{background:var(--field);font-size:12px;border-bottom:2px solid var(--line)}
+#mpads button:hover{background:var(--line)}
+#mpads button:active{background:var(--hot);color:var(--bg)}
+#mclose{position:absolute;top:10px;right:10px;width:28px;height:28px;display:grid;place-items:center;color:var(--dim)}
+#mclose svg{width:12px;height:12px}
+#address:focus~#reader,#address:focus~#moon,#address:focus~#translate{display:none}
+@media(max-width:1250px){#reader,#translate{display:none}}
+@media(max-width:1000px){#moon{display:none}}
+@media(max-width:1240px){#mpads{display:none}}
+@media(max-width:920px){#disc{display:none}}
+@media(max-width:1100px){#mixb,#splitb{display:none!important}}
+/* Приватное окно узнаётся сразу */
+[data-theme=private]{--bg:#17131f;--bar:#201a2b;--field:#2f2740;--line:#3a3050;--dim:#a99fbd;--hot:#b79bff;--glow:#b79bff1f}
+#secret{text-align:center;margin-top:34px}
+[hidden]{display:none!important}
+</style>
+<div id="island" hidden><button id="iopen"><span class="ico"></span><span class="name"></span></button><div id="bars"><i></i><i></i><i></i><i></i></div><div id="ictl"><button id="iplay"></button><button id="ipin" title="Не сворачивать" aria-label="Не сворачивать"><svg viewBox="0 0 16 16"><path d="M5.500 2.500h5M6.500 2.500v4L4.500 9h7l-2-2.500v-4M8 9v4.500"/></svg></button><button id="igo" aria-label="Перейти на вкладку"><svg viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button><button id="iclose" title="Убрать островок" aria-label="Убрать островок"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div></div>
+<div id="top">
+<div class="group" id="nav"><button id="back" title="Назад (Alt+←)" aria-label="Назад"><svg viewBox="0 0 16 16"><path d="M13 8H3m4.500-4.500L3 8l4.500 4.500"/></svg></button><button id="fwd" title="Вперёд (Alt+→)" aria-label="Вперёд"><svg viewBox="0 0 16 16"><path d="M3 8h10M8.500 3.500L13 8l-4.500 4.500"/></svg></button><button id="reload" title="Обновить (Ctrl+R)" aria-label="Обновить"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.500-3.600M13 2.500v2.800h-2.800"/></svg></button></div>
+<div id="strip"><div id="tabs" role="tablist"></div><button id="add" title="Новая вкладка (Ctrl+T)" aria-label="Новая вкладка"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button></div>
+<div id="where"><input id="address" list="known" spellcheck="false" autocomplete="off" placeholder="Адрес или запрос" aria-label="Адрес или запрос"><button id="newer" hidden></button><button id="net" hidden></button><button id="login" title="Войти с сохранённым паролем" aria-label="Войти с сохранённым паролем"><svg viewBox="0 0 16 16"><circle cx="5.500" cy="8" r="3"/><path d="M8.500 8H14M12 8v2.500"/></svg></button><button id="reader" title="Режим чтения (F9)" aria-label="Режим чтения (F9)"><svg viewBox="0 0 16 16"><path d="M2.500 3.500h4a1.500 1.500 0 0 1 1.500 1.500v8a1.500 1.500 0 0 0-1.500-1.500h-4zM13.500 3.500h-4A1.500 1.500 0 0 0 8 5v8a1.500 1.500 0 0 1 1.500-1.500h4z"/></svg></button><button id="moon" title="Тёмный вид сайта" aria-label="Тёмный вид сайта"><svg viewBox="0 0 16 16"><path d="M13 9.500A5.500 5.500 0 0 1 6.500 3a5.500 5.500 0 1 0 6.500 6.500z"/></svg></button><button id="translate" title="Перевести страницу" aria-label="Перевести страницу"><svg viewBox="0 0 16 16"><path d="M2 4h7M5.500 2.500V4M8 4c-.6 2.500-2.600 4.500-5.500 5.500M3.500 6c.8 1.600 2.200 2.800 4 3.500M8 13.500l2.800-7 2.800 7M9 11.200h3.600"/></svg></button><button id="shield" title="Блокировка рекламы"><svg viewBox="0 0 16 16"><path d="M8 1.800l5 1.800v4c0 3.200-2.100 5.400-5 6.600-2.900-1.200-5-3.400-5-6.600v-4z"/></svg><span></span></button></div>
+<datalist id="known"></datalist>
+<div class="group" id="acts"><button id="star" title="В закладки (Ctrl+D)" aria-label="В закладки"><svg viewBox="0 0 16 16"><path d="M8 2l1.800 3.800 4.200.5-3.100 2.900.8 4.100L8 11.300l-3.700 2 .8-4.100L2 6.300l4.200-.5z"/></svg></button><button id="dl" title="Загрузки (Ctrl+J)" aria-label="Загрузки"><svg viewBox="0 0 16 16"><path d="M8 2.500v7.500M4.800 7L8 10.200 11.200 7M3 13.300h10"/></svg></button>
+<button id="mixb" title="Эквалайзер" aria-label="Эквалайзер"><svg viewBox="0 0 16 16"><path d="M4 2.500v11M8 2.500v11M12 2.500v11"/><path d="M2.300 6h3.400M6.300 10.500h3.400M10.300 5h3.400" stroke-width="2.600"/></svg></button>
+<button id="splitb" title="Две страницы рядом (F8)" aria-label="Две страницы рядом"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.500"/><path d="M8 3v10"/></svg></button>
+<button id="ai" title="Панель ИИ (Ctrl+K)" aria-label="Панель ИИ (Ctrl+K)"><svg viewBox="0 0 16 16"><path d="M8 2l1.400 4.600L14 8l-4.600 1.400L8 14l-1.400-4.600L2 8l4.600-1.400z"/></svg></button>
+<button id="gear" title="Настройки" aria-label="Настройки"><svg viewBox="0 0 16 16"><path d="M2 5h6M12 5h2M2 11h2M8 11h6"/><circle cx="10" cy="5" r="2"/><circle cx="6" cy="11" r="2"/></svg></button>
+<button id="more" title="Ещё" aria-label="Ещё"><svg viewBox="0 0 16 16"><g fill="currentColor" stroke="none"><circle cx="3.300" cy="8" r="1.300"/><circle cx="8" cy="8" r="1.300"/><circle cx="12.700" cy="8" r="1.300"/></g></svg></button>
+<button id="who" aria-label="Профили"><span></span></button></div>
+<div class="group" id="win"><button id="min" title="Свернуть" aria-label="Свернуть"><svg viewBox="0 0 16 16"><path d="M2 8h12"/></svg></button><button id="max" title="Развернуть" aria-label="Развернуть"><svg viewBox="0 0 16 16"><rect x="2.500" y="2.500" width="11" height="11" rx="1"/></svg></button><button id="close" title="Закрыть" aria-label="Закрыть"><svg viewBox="0 0 16 16"><path d="M2.500 2.500l11 11M13.500 2.500l-11 11"/></svg></button></div>
+</div>
+<main id="start"><div class="wrap"><div id="clock"></div><div id="date"></div>
+<input id="find" spellcheck="false" autocomplete="off" placeholder="Адрес или запрос" aria-label="Поиск">
+<p class="hint" id="secret" hidden>Приватное окно. После закрытия здесь не останется ни истории, ни входов на сайты.<br>Закладки и настройки видны из обычного профиля, их изменения не сохранятся.</p><div id="tiles"></div><p class="hint" id="empty">Здесь появятся закладки. Добавь страницу через Ctrl+D или перенеси закладки из Chrome в настройках.</p></div></main>
+<main id="panel" class="panel" hidden><div class="wrap"><div class="head"><h1 id="ptitle"></h1><input id="filter" placeholder="Найти" aria-label="Найти в списке"><button id="clear">Очистить</button><button id="done">Закрыть</button></div><div id="list"></div></div></main>
+<main id="settings" tabindex="-1" class="panel" hidden><div class="wrap"><div class="head"><h1>Настройки</h1><button id="sdone">Закрыть</button></div>
+<div id="needrestart" hidden><span>Часть настроек заработает после перезапуска. Вкладки вернутся.</span><button class="act" id="restart">Перезапустить</button></div>
+<div class="set"><div>Раскладка</div><div class="seg" id="s-layout"><button data-v="one">Одна строка</button><button data-v="two">Две строки</button><button data-v="side">Вкладки сбоку</button></div></div>
+<div class="set"><div>Тема</div><div class="dots" id="s-theme"><button data-v="ash" data-theme="ash" title="Пепел"></button><button data-v="night" data-theme="night" title="Ночь"></button><button data-v="light" data-theme="light" title="День"></button><button data-v="sea" data-theme="sea" title="Море"></button><button data-v="forest" data-theme="forest" title="Лес"></button><button data-v="cherry" data-theme="cherry" title="Вишня"></button><button data-v="own" id="owndot" title="Своя"></button></div></div>
+<div class="set"><div>Свои цвета<small>Нажми на цвет и выбери любой. За основу берётся тема, которая включена сейчас</small></div><button class="act" id="ownreset">Сбросить</button></div>
+<div id="own"><label><input type="color" data-k="ownBase">Рамка окна</label><label><input type="color" data-k="ownBar">Фон</label><label><input type="color" data-k="ownField">Поля и кнопки</label><label><input type="color" data-k="ownInk">Текст</label><label><input type="color" data-k="ownAccent">Акцент</label></div>
+<p id="ownhint" hidden>Текст почти сливается с фоном. Выбери цвета поконтрастнее.</p>
+<div class="set"><div>Скругление углов<small>От острых до круглых</small></div><input type="range" id="round" min="0" max="180" step="10" aria-label="Скругление углов"></div>
+<div class="set"><div>Обои стартовой страницы<small>Картинка останется на компьютере</small></div><input type="range" id="walldim" min="0" max="80" step="5" title="Затемнение" aria-label="Затемнение обоев"><input type="file" id="wallfile" accept="image/*" hidden><div class="acts"><button class="act" id="wallpick">Выбрать</button><button class="act" id="walloff">Убрать</button></div></div>
+<label class="set"><div>Тёмный вид для всех сайтов<small>Луна в адресной строке меняет это для отдельного сайта</small></div><input type="checkbox" class="sw" id="s-darkSites"></label>
+<div class="set"><div>Поисковик</div><select id="s-engine"></select></div>
+<div class="set"><div>Панель ИИ<small>Открывается по Ctrl+K рядом со страницей</small></div><select id="s-ai"></select></div>
+<label class="set"><div>Ответ ИИ при каждом поиске<small>Панель сама откроется с твоим запросом</small></div><input type="checkbox" class="sw" id="s-aiOnSearch"></label>
+<div class="set"><div>Режим работы<small id="modehint"></small></div><div class="seg" id="s-mode"><button data-v="max">Скорость</button><button data-v="balanced">Баланс</button><button data-v="memory">Память</button><button data-v="game">Игра</button></div></div>
+<label class="set"><div>Игровой режим сам<small>Включается, когда другая программа занимает весь экран, и выключается, когда ты возвращаешься</small></div><input type="checkbox" class="sw" id="s-autoGame"></label>
+<div class="set"><div>Диспетчер задач<small>Память, процессор и видеокарта по вкладкам. Открывается и по Shift+Esc</small></div><button class="act" id="opentasks">Открыть</button></div>
+<div class="set"><div>Спящие вкладки<small>Через сколько выгружать вкладку в режиме «Баланс». Звонки, музыка, загрузки и набранный текст не прерываются</small></div><select id="s-sleepMinutes"><option value="5">через 5 минут</option><option value="15">через 15 минут</option><option value="60">через час</option><option value="0">никогда</option></select></div>
+<label class="set"><div>Блокировать рекламу и трекеры<small id="rules"></small></div><input type="checkbox" class="sw" id="s-blockAds"></label>
+<div class="set"><div>Переводить страницы на<small>Кнопка перевода в адресной строке. Адрес страницы получит Google</small></div><select id="s-language"><option value="ru">русский</option><option value="uk">украинский</option><option value="en">английский</option><option value="pl">польский</option><option value="de">немецкий</option></select></div>
+<h2>Сеть</h2>
+<div class="set"><div>VPN Cloudflare WARP<small>Бесплатный. Шифрует связь и меняет адрес, но страна остаётся твоей. Нужна программа WARP</small><small id="netnow"></small></div><button class="act" id="netcheck">Проверить</button><input type="checkbox" class="sw" id="vpn" aria-label="VPN"></div>
+<div class="set"><div>Прокси или свой VPN-сервер<small>Нужна другая страна? Впиши адрес от своего провайдера, например, socks5://127.0.0.1:1080 или http://адрес:порт</small></div><input type="text" id="s-proxy" spellcheck="false" placeholder="адрес:порт" aria-label="Прокси"><input type="checkbox" class="sw" id="s-proxyOn" aria-label="Включить прокси"></div>
+<div class="set"><div>Каким браузером представляться<small>User-Agent. Открытые страницы загрузятся заново</small></div><select id="s-agent"></select></div>
+<h2>Обновления</h2>
+<div class="set"><div><span id="uver"></span><small id="unote"></small></div><div class="acts"><input type="file" id="ufile" accept=".zip,application/zip" hidden><button class="act" id="upick">Из файла</button><button class="act" id="ucheck">Проверить</button></div></div>
+<div class="set"><div>Откуда брать<small>Проект на GitHub. Пустая строка означает morfikam/iskra. Чужой не вписывай: оттуда ставится программа</small></div><input type="text" id="s-updateFrom" spellcheck="false" placeholder="morfikam/iskra" aria-label="Проект на GitHub"></div>
+<label class="set"><div>Искать новую версию сама<small>При запуске и раз в 12 часов. Ставится только по твоему нажатию</small></div><input type="checkbox" class="sw" id="s-autoUpdate"></label>
+<h2>Другое</h2>
+<div class="set"><div>Расширения Chrome<small>Положи распакованное расширение в папку, каждое в свою. Ставь только те, которым доверяешь: они видят все страницы</small></div><button class="act" id="extfolder">Папка</button><input type="checkbox" class="sw" id="s-extensions" aria-label="Включить расширения"></div>
+<h2>Пароли</h2>
+<div class="set"><div>Перенести из другого браузера<small><span id="logcount"></span>Подойдёт файл CSV из Chrome, Edge, Brave, Opera, Яндекса, Firefox и других. В том браузере открой «Пароли», затем «Экспорт», и выбери здесь полученный файл. После переноса удали его: пароли в нём открытым текстом</small></div><input type="file" id="csv" accept=".csv,text/csv" hidden><div class="acts"><button class="act" id="pickcsv">Выбрать файл</button><button class="act" id="openlogins">Список</button></div></div>
+<label class="set"><div>Предлагать сохранить новые пароли<small>После входа на сайт. Хранит и подставляет их движок WebView2</small></div><input type="checkbox" class="sw" id="s-savePasswords"></label>
+<div class="set"><div>Удалить перенесённые пароли<small>На сохранённые движком это не влияет</small></div><button class="act" id="clearlogins">Удалить все</button></div>
+<label class="set"><div>Обычная рамка Windows<small>Включи, если окно без рамки ведёт себя странно</small></div><input type="checkbox" class="sw" id="s-systemFrame"></label>
+<div class="set"><div>Перенести из Chrome, Edge, Brave, Яндекса и Vivaldi<small>Повторы не добавятся. Перед переносом истории закрой тот браузер</small></div><div class="acts"><button class="act" id="import">Закладки</button><button class="act" id="importhist">Историю</button></div></div>
+</div></main>
+<main id="commands" tabindex="-1" class="panel" hidden><div class="wrap"><input id="ask" spellcheck="false" autocomplete="off" placeholder="Что сделать? Например: закрыть ютуб" aria-label="Команда"><div id="answers" style="margin-top:12px"></div></div></main>
+<main id="logins" tabindex="-1" class="panel" hidden><div class="wrap"><div class="head"><h1>Пароли</h1><input id="lfilter" placeholder="Найти" aria-label="Найти пароль"><button id="ldone">Закрыть</button></div>
+<p class="hint">Сами пароли Искра не показывает. На странице входа нажми ключик в адресной строке, и она заполнит форму.</p><div id="llist"></div></div></main>
+<main id="downs" tabindex="-1" class="panel" hidden><div class="wrap"><div class="head"><h1>Загрузки</h1><button id="dclear">Очистить список</button><button id="ddone">Закрыть</button></div><div id="dlist"></div></div></main>
+<main id="tasks" tabindex="-1" class="panel" hidden><div class="wrap"><div class="head"><h1>Диспетчер задач</h1><button id="empties" title="Закрыть все вкладки без сайтов">Закрыть пустые</button><button id="report">Скопировать отчёт</button><button id="tdone">Закрыть</button></div>
+<div id="sums"></div><table><thead><tr><th>Вкладка</th><th>Состояние</th><th>Память</th><th>ЦП</th><th>GPU</th><th></th></tr></thead><tbody id="trows"></tbody></table>
+<p class="hint" id="tnote"></p></div></main>
+<main id="files" tabindex="-1" class="panel" hidden><div class="wrap"><div class="head"><h1>Файлы страницы</h1><button id="fdone">Закрыть</button></div><p class="hint" id="fnote"></p><div id="flist"></div></div></main>
+<main id="profiles" tabindex="-1" class="panel" hidden><div class="wrap"><div class="head"><h1>Профили</h1><button id="pdone">Закрыть</button></div>
+<p class="hint">У каждого профиля своё окно, свои вкладки, аккаунты, история и пароли.</p><div id="plist"></div>
+<form id="pnew"><input id="pname" maxlength="24" placeholder="Имя нового профиля, например, Учёба" aria-label="Имя нового профиля"><button class="act">Создать</button></form>
+<div class="set" style="margin-top:22px"><div>Приватное окно<small>После закрытия не остаётся ни истории, ни входов на сайты. Скачанные файлы останутся. Провайдер и сайты всё равно видят твой адрес</small></div><button class="act" id="pprivate">Открыть</button></div></div></main>
+<div id="sline" hidden></div><div id="divide" hidden title="Потяни, чтобы изменить ширину. Двойной щелчок делит поровну"></div>
+<section id="dock" hidden aria-label="Эквалайзер">
+<div id="mhead"><div id="mart"></div><b id="mname"></b><span id="msite"></span><label id="mon"><input type="checkbox" class="sw" id="mixon">Эффекты</label><div id="mpre"></div></div>
+<div id="mfade"><div id="mvol" role="slider" tabindex="0" aria-label="Громкость" aria-valuemin="0" aria-valuemax="100" title="Громкость вкладки"><i></i></div><i id="mlev"></i></div>
+<div id="mknobs"></div>
+<div id="disc" role="slider" tabindex="0" aria-label="Место в треке" aria-valuemin="0" aria-valuemax="100"><div id="plate"></div><button id="mplay" aria-label="Пауза или продолжить"></button></div>
+<div id="mfx"><div><select id="fxname" aria-label="Эффект"><option value="slicer">Нарезка</option><option value="echo">Эхо</option><option value="flanger">Флэнжер</option><option value="reverb">Зал</option></select><input type="checkbox" class="sw" id="fxon" aria-label="Включить эффект"></div><div id="pad" title="Веди мышью: вбок скорость или цвет, вверх сила"><i></i></div></div>
+<div id="mpads"></div>
+<button id="mclose" title="Закрыть эквалайзер" aria-label="Закрыть эквалайзер"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+</section>
+<div id="aihead" hidden><b></b><button id="aitab" title="Открыть во вкладке" aria-label="Открыть во вкладке"><svg viewBox="0 0 16 16"><path d="M9 2.500h4.500V7M13.500 2.500L8 8M6 3.500H3v9.500h9.500v-3"/></svg></button><button id="aiclose" title="Закрыть (Ctrl+K)" aria-label="Закрыть (Ctrl+K)"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div>
+<div id="toast" role="status"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const send = (cmd, more) => window.ipc.postMessage(JSON.stringify({ cmd, ...more }));
+const X = '<svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13"/></svg>';
+let state = null, bookmarks = [], tilesStale = true, history_ = [], lastUrl = null, lastActive = null, noteTimer;
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+// Кириллица в адресе читаемая, а пробелы и невидимые символы остаются закодированными.
+const pretty = (u) => { try { return decodeURI(u).replace(/[\s\p{C}]/gu, encodeURIComponent); } catch { return u; } };
+const label = (p) => p.title || host(p.url) || 'Новая вкладка';
+
+const icons = new Map();
+function icon(url) {
+  const box = el('span', 'ico'); const h = host(url);
+  box.textContent = (h[0] || '+').toUpperCase();
+  let origin; try { origin = new URL(url).origin; } catch { return box; }
+  if (!origin.startsWith('http') || icons.get(origin) === false) return box;
+  const img = new Image(); img.referrerPolicy = 'no-referrer'; img.alt = '';
+  const show = () => { if (img.naturalWidth) box.replaceChildren(img); };
+  img.onload = show; img.onerror = () => icons.set(origin, false);
+  img.src = origin + '/favicon.ico'; if (img.complete) show();
+  return box;
+}
+
+const tabNodes = new Map();
+function drawTabs() {
+  const live = new Set(state.tabs.map((t) => t.id));
+  for (const [id, n] of tabNodes) if (!live.has(id)) { n.remove(); tabNodes.delete(id); }
+  // По порядку: метка группы, затем её вкладки. В свёрнутой группе видна только метка.
+  const order = [], met = new Set();
+  for (const t of state.tabs) {
+    const g = state.groups.find((x) => x.id === t.group);
+    if (g && !met.has(g.id)) { met.add(g.id); order.push(drawChip(g)); }
+    const n = drawTab(t); n.hidden = !!g && g.collapsed; order.push(n);
+  }
+  for (const [id, c] of chips) if (!met.has(id)) { c.remove(); chips.delete(id); }
+  order.forEach((n, i) => { if ($('tabs').children[i] !== n) $('tabs').insertBefore(n, $('tabs').children[i] || null); });
+  $('strip').style.setProperty('--need', state.tabs.length * 41 + 120 + 'px');
+  // Ctrl+W и «+» не должны уводить текущую вкладку из вида.
+  if (lastActive !== state.active || shownCount !== state.tabs.length) tabNodes.get(state.active)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  shownCount = state.tabs.length;
+}
+let shownCount = 0;
+
+const palette = ['#ff9a5c', '#6aa9ff', '#74d38a', '#ff8fb4', '#f2d05e', '#b79bff', '#b3bbc1'];
+const chips = new Map();
+function drawChip(g) {
+  let c = chips.get(g.id);
+  if (!c) {
+    c = el('button', 'chip'); chips.set(g.id, c);
+    c.onclick = () => { if (!c.querySelector('input')) send('groupToggle', { id: g.id }); };
+    c.oncontextmenu = (e) => { e.preventDefault(); send('groupMenu', { id: g.id }); };
+  }
+  c.style.setProperty('--g', palette[g.color % palette.length]);
+  if (!c.querySelector('input')) c.textContent = g.name + (g.collapsed ? (g.name ? ' · ' : '') + state.tabs.filter((t) => t.group === g.id).length : '');
+  c.title = g.collapsed ? 'Развернуть группу' : 'Свернуть группу. Правая кнопка: меню';
+  return c;
+}
+window.nameGroup = (id) => {
+  const c = chips.get(id), g = state.groups.find((x) => x.id === id); if (!c || !g) return;
+  const box = el('input'); box.value = g.name; box.placeholder = 'Название'; box.maxLength = 40; box.setAttribute('aria-label', 'Название группы');
+  let over = false;
+  const finish = (save) => { if (over) return; over = true; const name = box.value; box.remove(); if (save) { g.name = name; send('groupName', { id, name }); } drawChip(g); };
+  box.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
+  box.onblur = () => finish(true); box.onclick = (e) => e.stopPropagation();
+  c.replaceChildren(box); box.focus(); box.select();
+};
+
+function drawTab(t) {
+    let n = tabNodes.get(t.id);
+    if (!n) {
+      n = el('div', 'tab'); n.setAttribute('role', 'tab'); n.draggable = true;
+      n.name = el('span', 'name'); n.x = el('button', 'x'); n.x.innerHTML = X; n.x.title = 'Закрыть (Ctrl+W или колёсико мыши)'; n.x.setAttribute('aria-label', 'Закрыть вкладку');
+      n.ico = el('span', 'ico'); n.append(n.ico, n.name, n.x);
+      n.onmousedown = (e) => { if (e.button === 0 && !n.x.contains(e.target) && t.id !== state.active) send('selectTab', { id: t.id }); if (e.button === 1) e.preventDefault(); };
+      n.oncontextmenu = (e) => { e.preventDefault(); send('tabMenu', { id: t.id }); };
+      n.onauxclick = (e) => { if (e.button === 1) send('closeTab', { id: t.id }); };
+      n.x.onclick = () => send('closeTab', { id: t.id });
+      n.ondragstart = (e) => { e.dataTransfer.setData('application/x-tab', t.id); e.dataTransfer.effectAllowed = 'move'; };
+      tabNodes.set(t.id, n);
+    }
+    n.className = 'tab' + (t.id === state.active ? ' on' : '') + (t.loading ? ' busy' : '') + (t.asleep ? ' zz' : '');
+    n.setAttribute('aria-selected', t.id === state.active);
+    n.name.textContent = label(t); n.title = (t.title ? t.title + '\n' : '') + t.url + (t.asleep ? '\nСпит, память свободна' : '');
+    const key = host(t.url);
+    if (n.key !== key) { n.key = key; const f = icon(t.url); n.ico.replaceWith(f); n.ico = f; }
+    const g = state.groups.find((x) => x.id === t.group);
+    if (g) n.style.setProperty('--g', palette[g.color % palette.length]); else n.removeAttribute('style');
+    return n;
+}
+
+let islandUrl = null, beating = null;
+// Столбики двигаются четыре раза в секунду: так видно, что звук идёт, а видеокарта почти не занята.
+function beat(on) {
+  if (on === !!beating) return;
+  clearInterval(beating); beating = null;
+  const move = () => { for (const b of $('bars').children) b.style.transform = 'scaleY(' + (on ? 0.25 + Math.random() * 0.75 : 0.25).toFixed(2) + ')'; };
+  move();
+  if (on) beating = setInterval(() => { if (!document.hidden) move(); }, 250);
+}
+function drawIsland() {
+  const i = state.island, box = $('island');
+  box.hidden = !i; document.body.classList.toggle('isle', !!i);
+  beat(!!i && i.playing && !i.open);
+  if (!i) return;
+  box.classList.toggle('open', i.open); box.style.setProperty('--isle', i.width + 'px');
+  const open = $('iopen');
+  // В карточке трека название уже есть, поэтому в строке пишем сайт.
+  open.lastChild.textContent = i.open && !i.video ? host(i.url) : label(i);
+  const face = i.art || i.url;
+  if (islandUrl !== face) {
+    islandUrl = face; let f = icon(i.url);
+    if (i.art) { const img = new Image(); img.referrerPolicy = 'no-referrer'; img.alt = ''; img.src = i.art; f = el('span', 'ico'); img.onerror = () => f.replaceWith(icon(i.url)); f.append(img); }
+    open.firstChild.replaceWith(f);
+  }
+  $('iplay').hidden = i.live;
+  $('ipin').classList.toggle('on', i.pinned); $('ipin').title = i.pinned ? 'Снова сворачивать' : 'Не сворачивать';
+  $('iplay').setAttribute('aria-label', i.playing ? 'Пауза' : 'Продолжить');
+  $('iplay').innerHTML = '<svg viewBox="0 0 16 16"><path d="' + (i.playing ? 'M4 3h3v10H4zM9 3h3v10H9z' : 'M5 2.5l8 5.500-8 5.500z') + '"/></svg>';
+}
+
+function drawTiles() {
+  if (!tilesStale) return;
+  tilesStale = false;
+  $('tiles').replaceChildren(...bookmarks.slice(0, 24).map((b) => {
+    const t = el('button', 'tile'); t.title = b.url; t.append(icon(b.url), el('span', '', label(b)));
+    t.onclick = () => send('go', { text: b.url }); t.onauxclick = (e) => { if (e.button === 1) send('open', { url: b.url }); };
+    return t;
+  }));
+  $('empty').hidden = bookmarks.length > 0 || state.private;
+}
+
+function row(p, remove, time) {
+  const r = el('div', 'row'); r.title = p.url;
+  if (time) r.append(el('time', '', new Date(p.at * 1000).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })));
+  const x = el('button', 'x'); x.innerHTML = X; x.title = 'Удалить'; x.setAttribute('aria-label', 'Удалить');
+  x.onclick = (e) => { e.stopPropagation(); remove(); };
+  r.append(icon(p.url), el('span', 't', label(p)), el('span', 'u', host(p.url)), x);
+  r.onclick = () => send('go', { text: p.url });
+  r.onauxclick = (e) => { if (e.button === 1) send('open', { url: p.url }); };
+  return r;
+}
+
+function drawPanel() {
+  const isHist = state.panel === 'history';
+  $('ptitle').textContent = isHist ? 'История' : 'Закладки';
+  $('clear').hidden = !isHist || !history_.length;
+  const q = $('filter').value.trim().toLowerCase();
+  const hit = (p) => !q || (p.title + ' ' + p.url).toLowerCase().includes(q);
+  const out = [];
+  if (isHist) {
+    let day = '';
+    for (const p of history_.slice().reverse().filter(hit).slice(0, 400)) {
+      const d = new Date(p.at * 1000).toLocaleDateString('ru', { weekday: 'long', day: 'numeric', month: 'long' });
+      if (d !== day) out.push(el('div', 'day', day = d));
+      out.push(row(p, () => send('removeHistory', { url: p.url, at: p.at }), true));
+    }
+  } else for (const p of bookmarks.filter(hit)) out.push(row(p, () => send('removeBookmark', { url: p.url })));
+  if (!out.length) out.push(el('p', 'hint', q ? 'Ничего не нашлось.' : isHist ? 'История пока пустая.' : 'Закладок пока нет. Добавить страницу можно звёздочкой или Ctrl+D.'));
+  $('list').replaceChildren(...out);
+}
+
+window.render = (next) => {
+  const before = state; state = next;
+  const tab = state.tabs.find((t) => t.id === state.active);
+  const f = state.frame, root = document.documentElement;
+  for (const k of ['top', 'left', 'edge', 'ai', 'dock']) root.style.setProperty('--' + k, f[k] + 'px');
+  root.dataset.theme = state.private ? 'private' : state.settings.theme; document.body.dataset.layout = state.settings.layout; document.body.classList.toggle('game', state.game);
+  $('win').hidden = state.settings.systemFrame; $('max').title = state.maximized ? 'Вернуть размер' : 'Развернуть';
+  $('aihead').hidden = !f.ai; $('ai').classList.toggle('on', !!f.ai);
+  $('aihead').firstChild.textContent = (state.assistants.find((a) => a[0] === state.settings.ai) || ['', 'ИИ'])[1];
+  $('shield').hidden = !tab.url; $('shield').classList.toggle('on', state.blocking);
+  $('shield').title = state.blocking ? 'Реклама блокируется. Нажми, чтобы выключить на этом сайте' : 'Блокировка на этом сайте выключена';
+  setBlocked(state.blocked);
+  $('translate').hidden = !/^https?:/.test(tab.url); $('translate').classList.toggle('on', state.translated);
+  $('translate').title = state.translated ? 'Вернуть оригинал' : 'Перевести страницу';
+  $('login').hidden = !state.logins[0]; $('logcount').textContent = state.logins[1] ? 'Сохранено: ' + state.logins[1] + '. ' : '';
+  const [now, all] = state.downloads;
+  $('dl').hidden = !all; $('dl').classList.toggle('on', now > 0 || state.panel === 'downloads'); $('dl').title = now ? 'Скачивается файлов: ' + now : 'Загрузки (Ctrl+J)';
+  $('needrestart').hidden = !state.restart;
+  drawTabs();
+  drawIsland();
+  $('gear').title = state.game ? 'Настройки. Сейчас работает игровой режим' : 'Настройки';
+  $('back').disabled = !state.back; $('fwd').disabled = !state.forward; $('reload').disabled = !tab.url;
+  $('star').disabled = !tab.url; $('star').classList.toggle('on', state.bookmarked);
+  // Не затираем то, что человек сейчас печатает.
+  if (lastActive !== state.active || (lastUrl !== tab.url && document.activeElement !== $('address'))) {
+    $('address').value = pretty(tab.url); $('find').value = '';
+  }
+  lastUrl = tab.url; lastActive = state.active;
+  // Под открытой страницей ничего не рисуем: эти слои всё равно не видны.
+  const p = state.panel;
+  $('start').hidden = !!p || state.page; $('settings').hidden = p !== 'settings'; $('tasks').hidden = p !== 'tasks'; $('downs').hidden = p !== 'downloads'; $('logins').hidden = p !== 'logins'; $('commands').hidden = p !== 'commands'; $('files').hidden = p !== 'files'; $('profiles').hidden = p !== 'profiles';
+  $('panel').hidden = p !== 'history' && p !== 'bookmarks';
+  if (p === 'commands' && (!before || before.panel !== p)) { $('ask').value = ''; drawCommands(); $('ask').focus(); }
+  if (p !== 'tasks') last = null;
+  $('moon').hidden = $('reader').hidden = !/^https?:/.test(tab.url) || !state.page; $('moon').classList.toggle('on', state.dark); $('moon').title = state.dark ? 'Вернуть обычный вид' : 'Тёмный вид сайта';
+  paintOwn();
+  $('gear').classList.toggle('on', p === 'settings');
+  if (p !== 'history' && history_.length > 300) history_ = history_.slice(-300);
+  if (['settings', 'tasks', 'downloads', 'logins', 'files', 'profiles'].includes(p) && (!before || before.panel !== p)) $(p === 'downloads' ? 'downs' : p).focus();
+  if (p === 'settings') drawSettings();
+  if (p === 'profiles') drawProfiles();
+  if (p === 'files' && (!before || before.panel !== p)) { $('flist').replaceChildren(); $('fnote').textContent = 'Смотрю, что есть на странице…'; }
+  drawSplit(); drawNet(); drawMixer(); drawFresh();
+  const me = state.profile || { name: '', color: 0 };
+  $('who').firstChild.textContent = state.private ? '∗' : (me.name[0] || '?').toUpperCase(); $('who').style.setProperty('--g', state.private ? '#b79bff' : palette[me.color % palette.length]);
+  $('who').title = state.private ? 'Приватное окно' : 'Профиль: ' + me.name; $('secret').hidden = !state.private;
+  if (!$('start').hidden) drawTiles();
+  if (!$('panel').hidden) { const opened = !before || before.panel !== p; if (opened) $('filter').value = ''; drawPanel(); if (opened) $('filter').focus(); }
+};
+window.setTab = (t) => {
+  const i = state ? state.tabs.findIndex((x) => x.id === t.id) : -1;
+  if (i >= 0) { state.tabs[i] = t; drawTab(t); }
+};
+window.setHistory = (h) => { history_ = h; if (state && state.panel === 'history') drawPanel(); };
+window.addVisit = (p) => {
+  const last = history_[history_.length - 1];
+  if (last && last.url === p.url) history_[history_.length - 1] = p; else history_.push(p);
+};
+window.setBookmarks = (b) => { bookmarks = b; tilesStale = true; if (state && state.panel === 'bookmarks') drawPanel(); };
+window.focusAddress = () => {
+  const start = state && !state.panel && !state.tabs.find((t) => t.id === state.active)?.url;
+  const box = start ? $('find') : $('address'); box.focus(); box.select();
+};
+window.setBlocked = (n) => { $('shield').lastChild.textContent = n ? (n > 99 ? '99+' : n) : ''; };
+window.notice = (text) => { $('toast').textContent = text; $('toast').classList.add('show'); clearTimeout(noteTimer); noteTimer = setTimeout(() => $('toast').classList.remove('show'), 4500); };
+
+function suggest() {
+  const seen = new Map();
+  for (const p of [...bookmarks, ...history_.slice(-300).reverse()]) if (!seen.has(p.url)) seen.set(p.url, p.title);
+  $('known').replaceChildren(...[...seen].slice(0, 150).map(([u, t]) => { const o = new Option(t, u); return o; }));
+}
+
+let logins = [], here = new Set();
+window.setLogins = ([list, ids]) => { logins = list; here = new Set(ids); drawLogins(); };
+function drawLogins() {
+  const q = $('lfilter').value.trim().toLowerCase();
+  const list = logins.filter((l) => !q || (l.site + ' ' + l.user).toLowerCase().includes(q)).sort((a, b) => here.has(b.id) - here.has(a.id) || a.site.localeCompare(b.site));
+  $('llist').replaceChildren(...list.slice(0, 400).map((l) => {
+    const r = el('div', 'row'), x = el('button', 'x'); x.innerHTML = X; x.title = 'Удалить'; x.setAttribute('aria-label', 'Удалить');
+    x.onclick = () => { if (x.dataset.sure) return send('removeLogin', { id: l.id }); x.dataset.sure = 1; x.style.color = '#e5484d'; x.title = 'Нажми ещё раз, чтобы удалить'; };
+    // Значки с сайтов не грузим: списком паролей незачем делиться с сетью.
+    r.append(el('span', 'ico', l.site[0].toUpperCase()), el('span', 't', l.site), el('span', 'u', l.user || 'без логина'));
+    if (here.has(l.id)) { const b = el('button', 'act', 'Подставить'); b.onclick = () => send('fillLogin', { id: l.id }); r.append(b); }
+    r.append(x); return r;
+  }));
+  if (!list.length) $('llist').append(el('p', 'hint', q ? 'Ничего не нашлось.' : 'Пока пусто. Перенести пароли можно в настройках.'));
+}
+window.setDownloads = (list) => {
+  if ($('dlist').matches(':active')) return;
+  $('dlist').replaceChildren(...list.map((d) => {
+    const r = el('div', 'down'), text = el('div'), share = d.total ? Math.min(100, d.received / d.total * 100) : 0;
+    const status = d.state === 'done' ? 'Готово' + (d.total ? ', ' + mb(d.total) : '') : d.state === 'failed' ? 'Не скачано'
+      : d.received ? mb(d.received) + (d.total ? ' из ' + mb(d.total) + ', ' + Math.round(share) + '%' : '') : 'Скачивается';
+    text.append(el('b', '', d.name), el('span', '', status + (d.site ? ' · ' + d.site : '')));
+    if (d.state === 'loading') { const bar = el('i'); bar.style.setProperty('--at', share + '%'); text.append(bar); }
+    const act = el('button', 'act', d.state === 'loading' ? 'Отменить' : 'Показать в папке');
+    act.hidden = d.state === 'failed';
+    act.onclick = () => send(d.state === 'loading' ? 'cancelDownload' : 'revealDownload', { id: d.id });
+    r.append(text, act); return r;
+  }));
+  if (!list.length) $('dlist').append(el('p', 'hint', 'Здесь появятся скачанные файлы.'));
+};
+const mb = (b) => b >= 1e9 ? (b / 1073741824).toFixed(2) + ' ГБ' : Math.round(b / 1048576) + ' МБ';
+const pc = (n) => n.toFixed(1).replace('.', ',') + '%';
+// Отчёт для разработчика: только адреса сайтов, без заголовков и ссылок.
+let last = null, peak = null;
+function report() {
+  if (!last) return;
+  const row = (n, st, l) => '- ' + n + (st ? ' [' + st + ']' : '') + ': ' + mb(l.memory) + ', ЦП ' + pc(l.cpu) + ', GPU ' + pc(l.gpu);
+  const text = [last.about, 'Режим: ' + state.settings.mode + (state.game ? ' (игровой активен)' : '') + ', память ПК занята на ' + last.system + '%',
+    'Запуск ' + last.startup + ' мс, создание вкладки ' + last.open_ms + ' мс, процессов ' + last.count,
+    'Сейчас: ' + mb(last.total.memory) + ', ЦП ' + pc(last.total.cpu) + ', GPU ' + pc(last.total.gpu),
+    'Пик, пока открыт диспетчер: ' + mb(peak.memory) + ', ЦП ' + pc(peak.cpu) + ', GPU ' + pc(peak.gpu),
+    ...last.tabs.map((x) => row(host((state.tabs.find((y) => y.id === x.id) || {}).url || ''), x.state, x.load)),
+    ...last.other.map(([n, l]) => row(n, '', l))].join('\n');
+  const box = el('textarea'); box.value = text; box.style.cssText = 'position:fixed;opacity:0'; document.body.append(box);
+  box.select(); const ok = document.execCommand('copy'); box.remove();
+  notice(ok ? 'Отчёт скопирован, вставь его в чат' : 'Не получилось скопировать');
+}
+window.setTasks = (t) => {
+  if (!state || state.panel !== 'tasks') return;
+  if (!last || !peak) peak = { memory: 0, cpu: 0, gpu: 0 };
+  last = t;
+  for (const k in peak) peak[k] = Math.max(peak[k], t.total[k]);
+  const sums = [[mb(t.total.memory), 'память Искры'], [pc(t.total.cpu), 'процессор']];
+  if (t.gpu) sums.push([pc(t.total.gpu), 'видеокарта']);
+  sums.push([t.count, 'процессов'], [t.system + '%', 'занято памяти ПК']);
+  $('sums').replaceChildren(...sums.map(([v, n]) => { const d = el('div'); d.append(el('b', '', v), el('span', '', n)); return d; }));
+  const line = (name, status, l, cls) => { const r = el('tr', cls); r.append(el('td', '', name), el('td', '', status), el('td', '', mb(l.memory)), el('td', '', pc(l.cpu)), el('td', '', t.gpu ? pc(l.gpu) : '—'), el('td')); return r; };
+  // Пока мышь на кнопке, строки не трогаем, иначе щелчок уйдёт в пустоту.
+  if (!$('trows').matches(':hover')) {
+    $('trows').replaceChildren(...t.tabs.map((x) => {
+      const tab = state.tabs.find((y) => y.id === x.id) || {}; const r = line(label(tab), x.state, x.load);
+      const act = (text, title, run) => { const b = el('button', '', text); b.title = title; b.onclick = run; r.lastChild.append(b); };
+      if (x.id !== state.active && x.state !== 'выгружена') act('Усыпить', 'Освободить память вкладки', () => send('sleepTab', { id: x.id }));
+      act(x.keep ? 'Можно усыплять' : 'Не усыплять', 'Правило для всего сайта ' + host(tab.url), () => send('keepAwake', { id: x.id }));
+      act('Закрыть', 'Закрыть вкладку', () => send('closeTab', { id: x.id }));
+      return r;
+    }), ...t.other.map(([n, l]) => line(n, '', l, 'sys')));
+  }
+  $('tnote').textContent = 'Запуск этой сессии: ' + t.startup + ' мс. Создание последней вкладки: ' + t.open_ms + ' мс. Сеть по вкладкам движок не сообщает.';
+};
+
+const enter = (box) => (e) => {
+  if (e.key === 'Enter' && box.value.trim()) { const text = box.value; box.blur(); send('go', { text }); }
+  if (e.key === 'Escape' && box === $('address')) { box.value = pretty(lastUrl || ''); box.select(); }
+};
+$('address').onkeydown = enter($('address')); $('find').onkeydown = enter($('find'));
+$('address').onfocus = () => suggest() || setTimeout(() => { if (document.activeElement === $('address')) $('address').select(); });
+$('address').onblur = () => { if (!$('address').value.trim()) $('address').value = pretty(lastUrl || ''); };
+$('add').onclick = () => send('newTab');
+$('tabs').addEventListener('wheel', (e) => { if (state.settings.layout !== 'side') $('tabs').scrollLeft += e.deltaY || e.deltaX; }, { passive: true });
+$('empties').onclick = () => send('closeEmpty');
+$('back').onclick = () => send('key', { what: 'back' }); $('fwd').onclick = () => send('key', { what: 'forward' });
+$('reload').onclick = () => send('reload');
+$('star').onclick = () => send('key', { what: 'bookmark' });
+$('done').onclick = () => send('panel', { name: null });
+$('filter').oninput = drawPanel;
+
+const light = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const isLight = (hex) => light(hex) > 0.2;
+const parts = { ownBase: '--bg', ownBar: '--bar', ownField: '--field', ownInk: '--ink', ownAccent: '--hot' };
+// Какого цвета часть интерфейса сейчас, в виде #rrggbb.
+const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+function shown(name) {
+  const probe = el('i'); probe.style.color = `var(${name})`; $('own').append(probe);
+  pixel.fillStyle = getComputedStyle(probe).color; probe.remove(); pixel.fillRect(0, 0, 1, 1);
+  return '#' + [...pixel.getImageData(0, 0, 1, 1).data].slice(0, 3).map((c) => c.toString(16).padStart(2, '0')).join('');
+}
+function drawOwn() {
+  for (const box of $('own').querySelectorAll('input')) { const c = shown(parts[box.dataset.k]); if (box.value !== c) box.value = c; }
+  const a = light(shown('--ink')) + 0.05, b = light(shown('--bar')) + 0.05; $('ownhint').hidden = Math.max(a, b) / Math.min(a, b) > 3;
+}
+function paintOwn() {
+  const v = state.settings, root = document.documentElement, start = $('start'), pale = isLight(v.ownBar || v.ownBase);
+  root.dataset.theme = state.private ? 'private' : v.theme; root.style.setProperty('--k', v.round / 100);
+  root.style.setProperty('--ob', v.ownBase); root.style.setProperty('--oa', v.ownAccent); root.style.setProperty('--oi', v.ownInk || (pale ? '#17191b' : '#f1f3f4'));
+  for (const [k, c] of [['--ox', v.ownBar], ['--of', v.ownField]]) if (c) root.style.setProperty(k, c); else root.style.removeProperty(k);
+  root.style.colorScheme = v.theme === 'own' && !state.private ? (pale ? 'light' : 'dark') : '';
+  start.classList.toggle('wall', !!v.wallpaper); start.style.setProperty('--wd', v.wallpaperDim + '%');
+  if (v.wallpaper) start.style.setProperty('--wp', `url("/wallpaper?${v.wallpaper}")`);
+}
+
+// ---------- команды ----------
+const keys = 'qwertyuiop[]asdfghjkl;\'zxcvbnm,.', ru = 'йцукенгшщзхъфывапролджэячсмитьбю';
+const swap = (s) => [...s].map((c) => { const i = keys.indexOf(c); return i < 0 ? c : ru[i]; }).join('');
+// «ютуб» должен находить YouTube, поэтому сравниваем и по звучанию.
+const sound = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', і: 'i', ї: 'i', є: 'e', ґ: 'g' };
+const names = { ютуб: 'youtube', ютюб: 'youtube', дискорд: 'discord', гугл: 'google', вики: 'wikipedia', википедия: 'wikipedia', спотифай: 'spotify', тикток: 'tiktok', телега: 'telegram', телеграм: 'telegram', твич: 'twitch', гитхаб: 'github', инста: 'instagram', стим: 'steam', яндекс: 'yandex', саундклауд: 'soundcloud' };
+const spell = (s) => [...s].map((c) => sound[c] ?? c).join('');
+const forms = (w) => [w, names[w], spell(w), swap(w), names[swap(w)]].filter(Boolean);
+const actions = () => {
+  const v = state.settings, key = (what) => () => send('key', { what }), panel = (name) => () => send('panel', { name });
+  const all = [
+    ['Новая вкладка', 'открыть создать', key('new'), 'Ctrl+T'], ['Закрыть вкладку', 'текущую', key('close'), 'Ctrl+W'], ['Закрыть остальные вкладки', 'все другие', () => send('closeOthers')],
+    ['Закрыть пустые вкладки', 'все', () => send('closeEmpty')], ['Вернуть закрытую вкладку', 'восстановить', key('reopen'), 'Ctrl+Shift+T'], ['Собрать вкладки этого сайта в группу', 'сгруппировать', () => send('groupSite')],
+    ['Режим чтения', 'читать статья текст', key('reader'), 'F9'], [state.dark ? 'Обычный вид сайта' : 'Тёмный вид сайта', 'темный ночь светлый', () => send('darkSite')], ['Перевести страницу', 'перевод язык', () => send('translate')],
+    ['Обновить страницу', 'перезагрузить', () => send('reload'), 'Ctrl+R'], ['Добавить в закладки', 'сохранить убрать звезда', key('bookmark'), 'Ctrl+D'],
+    [state.blocking ? 'Выключить блокировку рекламы на сайте' : 'Включить блокировку рекламы на сайте', 'щит адблок', () => send('toggleSite')], [v.vpn ? 'Выключить VPN' : 'Включить VPN', 'впн warp прокси', () => send('vpn')],
+    ['Панель ИИ', 'спросить чат нейросеть', key('ai'), 'Ctrl+K'], ['Две страницы рядом', 'разделить экран сплит split', key('split'), 'F8'], ['Эквалайзер', 'басы звук громкость диджей dj эффекты', () => send('mixer', { open: true })],
+    ['Объяснить выделенное', 'ии текст', () => send('ask', { kind: 'explain' })], ['Пересказать выделенное или страницу', 'ии текст кратко', () => send('ask', { kind: 'retell' })], ['Перевести выделенное', 'ии текст', () => send('ask', { kind: 'translate' })],
+    ['Картинки и видео страницы', 'скачать файлы фото', panel('files')], ['Проверить обновления', 'новая версия апдейт', () => send('updateCheck')], ['Приватное окно', 'инкогнито', () => send('private'), 'Ctrl+Shift+N'], ['Профили', 'аккаунты учеба личное', panel('profiles')],
+    ...state.profiles.filter((x) => state.private || x.id !== state.profile?.id).map((x) => ['Профиль: ' + x.name, 'открыть окно', () => send('openProfile', { id: x.id })]),
+    ['История', 'посещения', panel('history'), 'Ctrl+H'], ['Закладки', 'избранное', panel('bookmarks'), 'Ctrl+B'], ['Загрузки', 'скачанное файлы', panel('downloads'), 'Ctrl+J'],
+    ['Пароли', 'логины вход', panel('logins')], ['Диспетчер задач', 'память процессор нагрузка', panel('tasks'), 'Shift+Esc'], ['Настройки', 'параметры', panel('settings')], ['Перезапустить Искру', 'рестарт', () => send('restart')],
+    ...[['ash', 'Пепел'], ['night', 'Ночь тёмная черная'], ['light', 'День светлая белая'], ['sea', 'Море синяя'], ['forest', 'Лес зелёная'], ['cherry', 'Вишня розовая'], ['own', 'Своя']].map(([k, n]) => ['Тема: ' + n.split(' ')[0], n + ' цвет оформление', () => save({ theme: k })]),
+    ...[['one', 'одна строка'], ['two', 'две строки'], ['side', 'вкладки сбоку']].map(([k, n]) => ['Раскладка: ' + n, 'вид', () => save({ layout: k })]),
+    ...[['max', 'Скорость'], ['balanced', 'Баланс'], ['memory', 'Память экономия'], ['game', 'Игра']].map(([k, n]) => ['Режим: ' + n.split(' ')[0], n, () => save({ mode: k })]),
+  ].map(([name, words, run, hint]) => ({ name, words, run, hint }));
+  return all;
+};
+let found = [], chosen = 0;
+function drawCommands() {
+  const text = $('ask').value.trim().toLowerCase().replaceAll('ё', 'е'), words = text.split(/\s+/).filter(Boolean);
+  const hit = (hay) => { hay = hay.toLowerCase().replaceAll('ё', 'е'); return words.every((w) => forms(w).some((f) => hay.includes(f) || (f.length > 4 && hay.includes(f.slice(0, -2))))); };
+  const closing = words.length > 1 && /^(закр|pfrh)/.test(words[0]);
+  found = [];
+  if (closing) {
+    const rest = words.slice(1), tabs = state.tabs.filter((t) => rest.every((w) => forms(w).some((f) => (t.title + ' ' + t.url).toLowerCase().includes(f))));
+    if (tabs.length > 1) found.push({ name: 'Закрыть все найденные: ' + tabs.length, url: tabs[0].url, run: () => tabs.forEach((t) => send('closeTab', { id: t.id })) });
+    found.push(...tabs.map((t) => ({ name: 'Закрыть: ' + label(t), url: t.url, run: () => send('closeTab', { id: t.id }) })));
+  }
+  found.push(...actions().filter((a) => !words.length || hit(a.name + ' ' + a.words)));
+  if (words.length && !closing) {
+    found.push(...state.tabs.filter((t) => t.url && t.id !== state.active && hit(t.title + ' ' + t.url)).map((t) => ({ name: label(t), url: t.url, hint: 'открытая вкладка', run: () => send('selectTab', { id: t.id }) })));
+    found.push(...bookmarks.filter((b) => hit(b.title + ' ' + b.url)).slice(0, 6).map((b) => ({ name: label(b), url: b.url, hint: 'закладка', run: () => send('open', { url: b.url }) })));
+    found.push({ name: 'Искать: ' + $('ask').value.trim(), hint: 'в интернете', run: () => send('go', { text: $('ask').value.trim() }) });
+  }
+  found = found.slice(0, 40); chosen = Math.min(chosen, Math.max(0, found.length - 1));
+  $('answers').replaceChildren(...found.map((a, i) => {
+    const b = el('button', 'cmd' + (i === chosen ? ' on' : ''));
+    b.append(a.url ? icon(a.url) : el('span', 'ico', '›'), el('span', '', a.name), el('small', '', a.hint || ''));
+    b.onclick = () => runCommand(i); b.onmousemove = () => { if (chosen !== i) { $('answers').children[chosen]?.classList.remove('on'); chosen = i; b.classList.add('on'); } };
+    return b;
+  }));
+  if (!found.length) $('answers').append(el('p', 'hint', 'Такой команды нет.'));
+}
+function runCommand(i) { const a = found[i]; if (!a) return; send('panel', { name: null }); a.run(); }
+const modes = {
+  max: 'Фоновые вкладки не замораживаются, выгрузка только при нехватке памяти',
+  balanced: 'Фоновые вкладки замирают через 20 секунд, в памяти остаются четыре последние',
+  memory: 'Фоновые вкладки замирают через 10 секунд, в памяти остаётся не больше трёх',
+  game: 'Всё лишнее останавливается сразу. Музыка и звонки продолжают работать',
+};
+const save = (change) => send('settings', { settings: { ...state.settings, ...change } });
+function drawSettings() {
+  const v = state.settings;
+  for (const [id, list] of [['s-engine', state.engines], ['s-ai', state.assistants], ['s-agent', state.agents]]) if (!$(id).options.length) for (const [k, n] of list) $(id).add(new Option(n, k));
+  $('modehint').textContent = modes[v.mode] || '';
+  $('rules').textContent = 'Правил в списках: ' + state.rules.toLocaleString('ru') + '. Щит в адресной строке отключает блокировку на отдельном сайте';
+  $('s-language').value = v.language; $('s-agent').value = v.agent;
+  drawOwn(); $('round').value = v.round;
+  $('owndot').style.setProperty('background', `linear-gradient(135deg,${v.ownBar || v.ownBase} 50%,${v.ownAccent} 50%)`, 'important');
+  $('walldim').hidden = $('walloff').hidden = !v.wallpaper; $('walldim').value = v.wallpaperDim; $('vpn').checked = v.vpn; 
+  if (document.activeElement !== $('s-proxy')) $('s-proxy').value = v.proxy;
+  if (document.activeElement !== $('s-updateFrom')) $('s-updateFrom').value = v.updateFrom;
+  $('s-engine').value = v.engine; $('s-ai').value = v.ai; $('s-sleepMinutes').value = v.sleepMinutes;
+  for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate']) $('s-' + k).checked = v[k];
+  for (const k of ['layout', 'theme', 'mode']) for (const b of $('s-' + k).children) b.classList.toggle('on', b.dataset.v === v[k]);
+}
+for (const k of ['layout', 'theme', 'mode']) $('s-' + k).onclick = (e) => { if (e.target.dataset.v) save({ [k]: e.target.dataset.v }); };
+$('s-engine').onchange = (e) => save({ engine: e.target.value }); $('s-ai').onchange = (e) => save({ ai: e.target.value });
+$('s-sleepMinutes').onchange = (e) => save({ sleepMinutes: +e.target.value });
+for (const k of ['aiOnSearch', 'blockAds', 'systemFrame', 'autoGame', 'proxyOn', 'extensions', 'savePasswords', 'darkSites', 'autoUpdate']) $('s-' + k).onchange = (e) => save({ [k]: e.target.checked });
+$('s-language').onchange = (e) => save({ language: e.target.value }); $('s-agent').onchange = (e) => save({ agent: e.target.value });
+const proxyOk = (t) => /^((https?|socks[45]):\/\/)?[a-z0-9][a-z0-9.-]*:\d{1,5}\/?$/i.test(t.trim());
+$('s-proxy').oninput = (e) => e.target.classList.toggle('bad', !!e.target.value.trim() && !proxyOk(e.target.value));
+$('s-proxy').onchange = (e) => { if (!e.target.value.trim() || proxyOk(e.target.value)) save({ proxy: e.target.value.trim() }); };
+$('login').onclick = () => send('logins'); $('openlogins').onclick = () => send('panel', { name: 'logins' }); $('ldone').onclick = () => send('panel', { name: null });
+$('lfilter').oninput = drawLogins; $('ask').oninput = () => { chosen = 0; drawCommands(); };
+$('ask').onkeydown = (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); return runCommand(chosen); }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault(); if (!found.length) return;
+  chosen = (chosen + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length; drawCommands(); $('answers').children[chosen].scrollIntoView({ block: 'nearest' });
+}; $('pickcsv').onclick = () => $('csv').click();
+$('csv').onchange = async (e) => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  if (file.size > 20e6) return notice('Файл слишком большой');
+  send('importPasswords', { csv: await file.text() });
+};
+$('clearlogins').onclick = (e) => {
+  const b = e.target;
+  if (b.dataset.sure) { delete b.dataset.sure; b.textContent = 'Удалить все'; return send('clearLogins'); }
+  b.dataset.sure = 1; b.textContent = 'Точно удалить?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Удалить все'; }, 3000);
+};
+let shade; const soon = (change) => { Object.assign(state.settings, change); paintOwn(); clearTimeout(shade); shade = setTimeout(() => save({}), 250); };
+for (const box of $('own').querySelectorAll('input')) box.oninput = () => {
+  const v = state.settings, next = {};
+  // Первое изменение превращает включённую тему в свою, со всеми её цветами.
+  if (v.theme !== 'own') { for (const [k, name] of Object.entries(parts)) next[k] = shown(name); next.theme = 'own'; }
+  next[box.dataset.k] = box.value; soon(next); drawOwn();
+};
+$('ownreset').onclick = (e) => {
+  const b = e.target;
+  if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Точно сбросить?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Сбросить'; }, 3000); return; }
+  save({ theme: 'ash', ownBase: '#1b2430', ownAccent: '#ffb347', ownBar: '', ownField: '', ownInk: '', round: 100 });
+};
+$('round').oninput = (e) => soon({ round: +e.target.value });
+$('walldim').oninput = (e) => soon({ wallpaperDim: +e.target.value });
+$('wallpick').onclick = () => $('wallfile').click(); $('walloff').onclick = () => send('wallpaper', { data: null });
+$('wallfile').onchange = async (e) => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  try {
+    // Уменьшаем до размера экрана: фото с телефона в полном размере зря занимало бы память.
+    const image = await createImageBitmap(file), k = Math.min(1, 2560 / Math.max(image.width, image.height)), c = el('canvas');
+    c.width = Math.round(image.width * k); c.height = Math.round(image.height * k); c.getContext('2d').drawImage(image, 0, 0, c.width, c.height); image.close();
+    send('wallpaper', { data: c.toDataURL('image/jpeg', 0.88).split(',')[1] });
+  } catch { notice('Эту картинку открыть не получилось'); }
+};
+$('vpn').onclick = (e) => { e.preventDefault(); send('vpn'); }; $('netcheck').onclick = () => send('netCheck');
+$('reader').onclick = () => send('reader'); $('moon').onclick = () => send('darkSite');
+$('importhist').onclick = () => send('importHistory'); $('restart').onclick = () => send('restart');
+$('extfolder').onclick = () => send('extensionsFolder');
+$('import').onclick = () => send('import'); $('gear').onclick = () => send('panel', { name: 'settings' }); $('sdone').onclick = () => send('panel', { name: null });
+$('ai').onclick = () => send('ai', { open: !state.frame.ai }); $('aiclose').onclick = () => send('ai', { open: false }); $('aitab').onclick = () => send('aiToTab');
+$('opentasks').onclick = () => send('panel', { name: 'tasks' }); $('report').onclick = report; $('tdone').onclick = () => send('panel', { name: null });
+let hoverTimer; $('island').onmouseenter = () => { hoverTimer = setTimeout(() => send('islandHover'), 90); }; $('island').onmouseleave = () => clearTimeout(hoverTimer);
+$('ipin').onclick = () => send('islandPin'); $('igo').onclick = () => send('islandOpen'); $('translate').onclick = () => send('translate'); $('dl').onclick = () => send('panel', { name: 'downloads' });
+$('ddone').onclick = () => send('panel', { name: null }); $('dclear').onclick = () => send('clearDownloads');
+$('iopen').onclick = () => send('islandOpen'); $('iplay').onclick = () => send('islandPlay'); $('iclose').onclick = () => send('islandClose');
+$('shield').onclick = () => send('toggleSite');
+$('min').onclick = () => send('minimize'); $('max').onclick = () => send('maximize'); $('close').onclick = () => send('close');
+
+function clock() {
+  const d = new Date();
+  $('clock').textContent = d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
+  $('date').textContent = d.toLocaleDateString('ru', { weekday: 'long', day: 'numeric', month: 'long' });
+  setTimeout(clock, 60000 - (d % 60000) + 50);
+}
+clock();
+
+// ---------- две страницы рядом ----------
+function drawSplit() {
+  const s = state.split, show = s && !state.panel;
+  $('sline').hidden = $('divide').hidden = !show;
+  const start = $('start'); start.style.left = start.style.right = '';
+  if (!show) return;
+  const at = (id) => s.panes[id === s.right ? 1 : 0], [x, w] = at(state.active);
+  $('sline').style.cssText = `left:${x}px;width:${w}px`; $('divide').style.left = s.panes[0][0] + s.panes[0][1] + 'px';
+  // Пустая половина показывает стартовую страницу.
+  const blank = [s.left, s.right].find((id) => !state.tabs.find((t) => t.id === id)?.url);
+  if (!start.hidden && blank) { const [bx, bw] = at(blank); start.style.left = bx + 'px'; start.style.right = innerWidth - bx - bw + 'px'; }
+}
+$('start').onpointerdown = () => {
+  const s = state.split, blank = s && [s.left, s.right].find((id) => !state.tabs.find((t) => t.id === id)?.url);
+  if (blank && blank !== state.active) send('selectTab', { id: blank });
+};
+let wanted = null;
+$('divide').onpointerdown = (e) => { if (e.button) return; $('divide').setPointerCapture(e.pointerId); $('divide').classList.add('on'); };
+$('divide').onpointermove = (e) => {
+  if (!$('divide').hasPointerCapture(e.pointerId) || !state.split) return;
+  const [a, b] = state.split.panes, all = a[1] + b[1], first = wanted === null;
+  wanted = Math.min(0.8, Math.max(0.2, (e.clientX - 4 - a[0]) / all));
+  if (first) requestAnimationFrame(() => { send('splitAt', { ratio: wanted }); wanted = null; });
+};
+$('divide').onlostpointercapture = () => $('divide').classList.remove('on');
+$('divide').ondblclick = () => send('splitAt', { ratio: 0.5 });
+
+// ---------- VPN ----------
+const country = (code) => { try { return new Intl.DisplayNames(['ru'], { type: 'region' }).of(code); } catch { return code; } };
+function drawNet() {
+  const n = state.net, wants = state.settings.vpn || state.settings.proxyOn, box = $('net'), what = state.settings.vpn ? 'VPN' : 'Прокси';
+  let text = '', cls = '', tip = '', now = '';
+  if (state.restart && wants !== state.tunnel) { text = wants ? 'Перезапустить для VPN' : 'Перезапустить без VPN'; cls = 'bad'; tip = 'Заработает после перезапуска. Вкладки вернутся'; now = 'Сейчас не действует: нужен перезапуск.'; }
+  else if (n.state === 'checking') { text = what + '…'; tip = now = 'Проверяю связь'; }
+  else if (n.state === 'fail') { text = what + ' не работает'; cls = 'bad'; tip = state.tunnel ? 'Искра не достучалась до ' + (state.settings.vpn ? 'WARP' : 'прокси') + '. Нажми, чтобы проверить ещё раз' : ''; now = state.tunnel ? 'Не работает: нет ответа. Проверь, запущена ли программа.' : 'Проверить не получилось: нет ответа.'; }
+  else if (n.state === 'ok') { text = what + ' · ' + n.country; cls = 'good'; tip = 'Сайты видят страну: ' + country(n.country) + '. Нажми, чтобы проверить ещё раз'; now = (n.warp ? 'Связь идёт через WARP. ' : state.tunnel ? 'Связь идёт через прокси. ' : 'WARP сейчас не используется. ') + 'Сайты видят страну: ' + country(n.country) + '.'; }
+  box.hidden = !text || (!state.tunnel && !wants); box.textContent = text; box.className = cls; box.title = tip;
+  $('netnow').textContent = now; $('netnow').style.color = cls === 'bad' ? 'var(--hot)' : '';
+}
+$('net').onclick = () => send($('net').textContent.startsWith('Перезапустить') ? 'restart' : 'netCheck');
+
+// ---------- обновление ----------
+function drawFresh() {
+  const { state: s, found: x } = state.fresh, badge = $('newer');
+  badge.textContent = { found: 'Обновить', loading: 'Обновляю…', ready: 'Перезапустить' }[s] || ''; badge.hidden = !badge.textContent;
+  badge.title = s === 'ready' ? 'Новая версия установлена, вкладки вернутся' : x ? 'Искра ' + x.version + (x.notes ? '\n' + x.notes : '') : '';
+  $('uver').textContent = 'Искра ' + state.version;
+  $('unote').textContent = { checking: 'Ищу новую версию…', latest: 'У тебя последняя версия.', failed: 'Проверить не получилось. Посмотри, правильно ли вписан проект и есть ли интернет.', found: x ? 'Есть версия ' + x.version + '. ' + x.notes : '', loading: 'Скачиваю и ставлю…', ready: 'Новая версия установлена, осталось перезапустить.' }[s] || 'Скачал архив? Нажми «Из файла», распаковывать не нужно.';
+  $('ucheck').textContent = { found: 'Обновить', ready: 'Перезапустить' }[s] || 'Проверить'; $('ucheck').disabled = s === 'checking' || s === 'loading'; $('upick').hidden = s === 'loading' || s === 'ready';
+}
+const renew = () => send({ found: 'updateNow', ready: 'restart' }[state.fresh.state] || 'updateCheck');
+$('newer').onclick = () => { if (state.fresh.state !== 'loading') renew(); }; $('ucheck').onclick = renew;
+$('upick').onclick = () => $('ufile').click();
+$('ufile').onchange = (e) => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  if (file.size > 60e6) return notice('Это не архив Искры');
+  const r = new FileReader(); r.onload = () => send('updateFile', { data: r.result.split(',')[1] || '' }); r.readAsDataURL(file);
+};
+$('s-updateFrom').onchange = (e) => save({ updateFrom: e.target.value.trim() });
+
+// ---------- профили ----------
+function drawProfiles() {
+  if ($('plist').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  $('plist').replaceChildren(...state.profiles.map((p) => {
+    const r = el('div', 'prof'), face = el('span', 'face', (p.name[0] || '?').toUpperCase()), name = el('input'), mine = state.profile && p.id === state.profile.id && !state.private;
+    r.style.setProperty('--g', palette[p.color % palette.length]); name.value = p.name; name.maxLength = 24; name.setAttribute('aria-label', 'Имя профиля');
+    name.onchange = () => (name.value.trim() ? send('renameProfile', { id: p.id, name: name.value }) : (name.value = p.name)); name.onkeydown = (e) => { if (e.key === 'Enter') name.blur(); };
+    r.append(face, name);
+    if (mine) r.append(el('small', '', 'это окно')); else { const b = el('button', 'act', 'Открыть'); b.onclick = () => send('openProfile', { id: p.id }); r.append(b); }
+    if (p.id && !mine) { const b = el('button', 'act', 'Удалить'); b.onclick = () => { if (b.dataset.sure) return send('removeProfile', { id: p.id }); b.dataset.sure = 1; b.textContent = 'Стереть всё?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Удалить'; }, 3000); }; r.append(b); }
+    return r;
+  }));
+}
+$('who').onclick = () => send('panel', { name: 'profiles' }); $('pdone').onclick = $('fdone').onclick = () => send('panel', { name: null });
+$('pnew').onsubmit = (e) => { e.preventDefault(); const name = $('pname').value.trim(); if (!name) return $('pname').focus(); $('pname').value = ''; send('newProfile', { name }); };
+$('pprivate').onclick = () => send('private'); $('more').onclick = () => send('more'); $('splitb').onclick = () => send('split'); $('mixb').onclick = () => send('mixer', { open: !state.frame.dock }); $('mclose').onclick = () => send('mixer', { open: false });
+
+// ---------- файлы страницы ----------
+window.setFiles = ({ list, streams }) => {
+  const kinds = { image: 'Картинка', video: 'Видео', audio: 'Звук' };
+  $('fnote').textContent = (list.length ? 'Найдено: ' + list.length + '.' : 'Картинок и файлов здесь не нашлось.') + (streams ? ' Ещё есть видео или музыка, которые сайт отдаёт потоком, а не файлом: их скачать нельзя.' : '');
+  $('flist').replaceChildren(...list.map((x) => {
+    const card = el('div', 'pic'), face = el('div', '', kinds[x.kind]), foot = el('p'), b = el('button', 'act', 'Скачать'), look = x.small || (x.kind === 'image' ? x.url : '');
+    if (look) { const i = new Image(); i.referrerPolicy = 'no-referrer'; i.loading = 'lazy'; i.alt = ''; i.onload = () => face.replaceChildren(i); i.src = look; if (i.loading === 'lazy') { i.style.cssText = 'opacity:.99'; face.append(i); face.firstChild.remove(); i.onerror = () => face.replaceChildren(kinds[x.kind]); } }
+    b.onclick = () => { send('grab', { url: x.url }); b.textContent = 'Скачиваю'; setTimeout(() => (b.textContent = 'Скачать'), 2500); };
+    foot.append(el('span', '', x.w ? x.w + '×' + x.h : kinds[x.kind]), b); card.title = x.url.slice(0, 300); card.append(face, foot); return card;
+  }));
+};
+
+// ---------- эквалайзер ----------
+const knobs = [['bass', 'Басы', -40, 24], ['mid', 'Середина', -40, 18], ['high', 'Верха', -40, 18], ['gain', 'Усиление', -20, 20], ['filter', 'Фильтр', -1, 1]];
+const flat = { bass: 0, mid: 0, high: 0, gain: 0, filter: 0 };
+const presets = { Ровно: flat, Бас: { ...flat, bass: 13, high: 3 }, Басище: { ...flat, bass: 24, high: 5, gain: 3 }, Клуб: { ...flat, bass: 15, mid: -5, high: 8, gain: 3 }, Голос: { ...flat, bass: -14, mid: 7, high: 4 }, Ночь: { ...flat, bass: -10, high: -6, gain: 6 } };
+let mix = null, mixTimer = 0, mixHeld = false;
+const push = (change, wake = true) => {
+  if (!mix || !state.mixer) return;
+  Object.assign(mix, change); if (wake && !('on' in change)) mix.on = true;
+  paintMix(); if (!mixTimer) mixTimer = setTimeout(() => { mixTimer = 0; if (state.mixer) send('mix', { id: state.mixer.id, mix }); }, 40);
+};
+// Ручка от половины шкалы: до нуля поворот медленный, чтобы легко попасть в середину.
+const toTurn = (k, v) => (v < 0 ? v / -k[2] : v / k[3]), fromTurn = (k, t) => (t < 0 ? t * -k[2] : t * k[3]);
+const arc = (a, b) => { const p = (t) => { const r = (t * 135 - 90) * Math.PI / 180; return (25 + 20 * Math.cos(r)).toFixed(2) + ' ' + (25 + 20 * Math.sin(r)).toFixed(2); }; if (a > b) [a, b] = [b, a]; return `M${p(a)}A20 20 0 ${(b - a) * 135 > 180 ? 1 : 0} 1 ${p(b)}`; };
+for (const k of knobs) {
+  const n = el('div', 'knob'); k.node = n; n.tabIndex = 0; n.setAttribute('role', 'slider'); n.setAttribute('aria-label', k[1]); n.setAttribute('aria-valuemin', k[2]); n.setAttribute('aria-valuemax', k[3]);
+  n.innerHTML = `<svg viewBox="0 0 50 50"><path d="${arc(-1, 1)}" stroke="var(--line)"/><path class="v" stroke="var(--hot)"/><circle cx="25" cy="25" r="13" fill="var(--field)" stroke="none"/><path class="h" d="M25 16v6" stroke="var(--ink)" stroke-width="2.500"/></svg><span>${k[1]}</span>`;
+  n.title = k[1] + '. Тяни вверх или вниз, двойной щелчок сбрасывает';
+  const turn = (t) => { t = Math.max(-1, Math.min(1, t)); push({ [k[0]]: Math.abs(t) < 0.03 ? 0 : +fromTurn(k, t).toFixed(3) }); };
+  let from = null;
+  n.onpointerdown = (e) => { if (!mix || e.button) return; n.setPointerCapture(e.pointerId); from = [e.clientY, toTurn(k, mix[k[0]])]; mixHeld = true; };
+  n.onpointermove = (e) => { if (from) turn(from[1] + (from[0] - e.clientY) / 90); };
+  n.onlostpointercapture = () => { from = null; mixHeld = false; };
+  n.ondblclick = () => push({ [k[0]]: 0 }); n.onwheel = (e) => { e.preventDefault(); if (mix) turn(toTurn(k, mix[k[0]]) - Math.sign(e.deltaY) * 0.06); };
+  n.onkeydown = (e) => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (d && mix && !e.altKey) { e.preventDefault(); turn(toTurn(k, mix[k[0]]) + d * 0.06); } };
+  $('mknobs').append(n);
+}
+for (const [name, set] of Object.entries(presets)) { const b = el('button', '', name); b.onclick = () => push({ ...set }); $('mpre').append(b); }
+['Сирена', 'Бочка', 'Хлопок', 'Снейр', 'Тарелка', 'Лазер', 'Тревога', 'Скретч'].forEach((name, n) => { const b = el('button', '', name); b.onpointerdown = (e) => { if (!e.button && state.mixer) send('mixPad', { id: state.mixer.id, n }); }; b.onkeydown = (e) => { if (e.key === 'Enter' && !e.repeat && state.mixer) send('mixPad', { id: state.mixer.id, n }); }; $('mpads').append(b); });
+function paintMix() {
+  if (!mix) return;
+  for (const k of knobs) { const t = toTurn(k, mix[k[0]]); k.node.querySelector('.v').setAttribute('d', Math.abs(t) < 0.01 ? '' : arc(0, t)); k.node.querySelector('.h').setAttribute('transform', `rotate(${t * 135} 25 25)`); k.node.setAttribute('aria-valuenow', mix[k[0]]); k.node.style.opacity = mix.on ? '' : 0.55; }
+  $('mixon').checked = mix.on; $('fxon').checked = mix.fxOn; $('fxname').value = mix.fx; $('mvol').firstChild.style.top = `calc(${(1 - mix.volume) * 100}% - ${(1 - mix.volume) * 18}px)`; $('mvol').setAttribute('aria-valuenow', Math.round(mix.volume * 100));
+  $('pad').classList.toggle('on', mix.on && mix.fxOn); const dot = $('pad').firstChild; dot.style.left = 6 + mix.x * 88 + '%'; dot.style.top = 94 - mix.y * 88 + '%';
+}
+let mixKey = '', mixArt = null, mixLast = null;
+function drawMixer() {
+  const m = state.mixer; $('dock').hidden = !state.frame.dock; $('mixb').classList.toggle('on', !!state.frame.dock);
+  if (!state.frame.dock) { mix = null; mixKey = ''; $('plate').classList.remove('spin'); return; }
+  $('dock').inert = !m;
+  if (!m) { mix = null; mixKey = ''; $('mname').textContent = 'Нет страницы со звуком'; $('msite').textContent = 'Открой музыку или видео'; $('msite').className = ''; $('mart').replaceChildren(); $('mart').style.backgroundImage = ''; return; }
+  if (!mix || mixKey !== '' + m.id || !(mixHeld || mixTimer)) mix = { ...m.mix };
+  mixKey = '' + m.id; $('mname').textContent = $('mname').title = m.title || host(m.url);
+  if (!$('msite').classList.contains('warn')) $('msite').textContent = host(m.url);
+  if (mixArt !== m.art + m.url) { mixArt = m.art + m.url; const a = /^https?:/.test(m.art) ? `url("${encodeURI(decodeURI(m.art)).replace(/["\\)]/g, encodeURIComponent)}")` : ''; $('mart').style.backgroundImage = a; $('mart').replaceChildren(...(a ? [] : [icon(m.url)])); }
+  paintMix();
+}
+const troubles = { foreign: 'Этот сайт не разрешает менять звук', busy: 'Сайт сам занял звук, поменять его нельзя', click: 'Щёлкни один раз по странице, и звук подключится', silent: 'Звук пропал: сайт не разрешает его менять. Обнови страницу' };
+window.setMix = (x) => {
+  if (!state || !state.mixer) return;
+  mixLast = x; $('mlev').style.setProperty('--l', Math.min(1, x.level).toFixed(2)); $('disc').style.setProperty('--p', Math.max(0, x.at).toFixed(4)); $('disc').setAttribute('aria-valuenow', Math.round(Math.max(0, x.at) * 100));
+  $('plate').classList.toggle('spin', x.playing);
+  const face = x.playing ? 'M4 3h3v10H4zM9 3h3v10H9z' : 'M5 2.500l8 5.500-8 5.500z'; if ($('mplay').dataset.f !== face) { $('mplay').dataset.f = face; $('mplay').innerHTML = `<svg viewBox="0 0 16 16"><path d="${face}"/></svg>`; }
+  const bad = mix && mix.on ? troubles[x.trouble] : ''; $('msite').classList.toggle('warn', !!bad); $('msite').textContent = bad || host(state.mixer.url);
+};
+setMix({ level: 0, at: 0, playing: false, trouble: '' });
+$('mixon').onchange = (e) => push({ on: e.target.checked }); $('fxon').onchange = (e) => push({ fxOn: e.target.checked }); $('fxname').onchange = (e) => push({ fx: e.target.value });
+const atFade = (e) => { const b = $('mvol').getBoundingClientRect(); push({ volume: +Math.max(0, Math.min(1, 1 - (e.clientY - b.top - 9) / (b.height - 18))).toFixed(3) }); };
+$('mvol').onpointerdown = (e) => { if (!e.button) { $('mvol').setPointerCapture(e.pointerId); mixHeld = true; atFade(e); } }; $('mvol').onpointermove = (e) => { if ($('mvol').hasPointerCapture(e.pointerId)) atFade(e); }; $('mvol').onlostpointercapture = () => { mixHeld = false; };
+$('mvol').ondblclick = () => push({ volume: 1 }); $('mvol').onwheel = (e) => { e.preventDefault(); if (mix) push({ volume: Math.max(0, Math.min(1, mix.volume - Math.sign(e.deltaY) * 0.05)) }); };
+$('mvol').onkeydown = (e) => { const d = { ArrowUp: 0.05, ArrowDown: -0.05 }[e.key]; if (d && mix) { e.preventDefault(); push({ volume: Math.max(0, Math.min(1, mix.volume + d)) }); } };
+const atPad = (e) => { const b = $('pad').getBoundingClientRect(), in01 = (v) => +Math.max(0, Math.min(1, v)).toFixed(3); push({ x: in01((e.clientX - b.left - b.width * 0.06) / (b.width * 0.88)), y: in01(1 - (e.clientY - b.top - b.height * 0.06) / (b.height * 0.88)), fxOn: true }); };
+$('pad').onpointerdown = (e) => { if (!e.button) { $('pad').setPointerCapture(e.pointerId); mixHeld = true; atPad(e); } }; $('pad').onpointermove = (e) => { if ($('pad').hasPointerCapture(e.pointerId)) atPad(e); }; $('pad').onlostpointercapture = () => { mixHeld = false; };
+$('mplay').onclick = (e) => { e.stopPropagation(); if (state.mixer) send('mixPlay', { id: state.mixer.id }); }; $('mplay').onpointerdown = (e) => e.stopPropagation();
+$('disc').onpointerup = (e) => { if (e.button || !state.mixer || !mixLast || mixLast.at < 0) return; const b = $('disc').getBoundingClientRect(); const a = Math.atan2(e.clientX - b.left - b.width / 2, b.top + b.height / 2 - e.clientY) / (2 * Math.PI); send('mixSeek', { id: state.mixer.id, part: (a + 1) % 1 }); };
+$('disc').onkeydown = (e) => { const d = { ArrowRight: 0.02, ArrowLeft: -0.02 }[e.key]; if (d && !e.altKey && mixLast && mixLast.at >= 0 && e.target === $('disc')) send('mixSeek', { id: state.mixer.id, part: Math.max(0, Math.min(1, mixLast.at + d)) }); };
+
+// Окно без рамки: сами двигаем его за шапку и растягиваем за края.
+const edgeAt = (e) => {
+  if (!state || !state.frame.edge) return '';
+  const m = 6;
+  return (e.clientY < m ? 'n' : e.clientY > innerHeight - m ? 's' : '') + (e.clientX < m ? 'w' : e.clientX > innerWidth - m ? 'e' : '');
+};
+const cursors = { n: 'ns', s: 'ns', w: 'ew', e: 'ew', nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw' };
+addEventListener('mousemove', (e) => { const c = cursors[edgeAt(e)]; document.documentElement.style.cursor = document.body.style.cursor = c ? c + '-resize' : ''; });
+addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  const edge = edgeAt(e);
+  if (edge) { e.preventDefault(); e.stopPropagation(); return send('resize', { edge }); }
+  if (state.settings.systemFrame || !['top', 'strip', 'tabs', 'nav', 'acts'].includes(e.target.id) || (state.settings.layout === 'side' && e.target.id === 'strip')) return;
+  send(e.detail === 2 ? 'maximize' : 'drag');
+}, true);
+let sure;
+$('clear').onclick = (e) => {
+  if (e.target.textContent === 'Очистить') { e.target.textContent = 'Точно очистить?'; sure = setTimeout(() => e.target.textContent = 'Очистить', 3000); return; }
+  clearTimeout(sure); e.target.textContent = 'Очистить'; send('clearHistory');
+};
+
+const shifted = { KeyT: 'reopen', KeyN: 'private' };
+const ctrl = { KeyT: 'new', KeyW: 'close', KeyL: 'address', KeyD: 'bookmark', KeyH: 'history', KeyB: 'bookmarks', KeyK: 'ai', KeyJ: 'downloads', KeyE: 'commands' };
+addEventListener('keydown', (e) => {
+  let what = null;
+  if (e.key === 'Escape' && !e.shiftKey && state && state.panel) return send('panel', { name: null });
+  if (e.ctrlKey && !e.altKey) {
+    if (e.code === 'Tab') what = e.shiftKey ? 'prev' : 'next';
+    else if (e.shiftKey) what = shifted[e.code] || null;
+    else if (/^Digit[1-9]$/.test(e.code)) what = 'tab' + e.code[5];
+    else if (e.code === 'KeyR') { e.preventDefault(); return send('reload'); }
+    else what = ctrl[e.code] || null;
+  } else if (e.altKey && e.code === 'ArrowLeft') what = 'back';
+  else if (e.altKey && e.code === 'ArrowRight') what = 'forward';
+  else if (e.code === 'F5') { e.preventDefault(); return send('reload'); }
+  else if (e.code === 'F6') what = 'address';
+  else if (e.code === 'F8') what = 'split';
+  else if (e.code === 'F9') what = 'reader';
+  else if (e.shiftKey && e.code === 'Escape') what = 'tasks';
+  if (what) { e.preventDefault(); send('key', { what }); }
+}, true);
+
+addEventListener('dragover', (e) => { e.preventDefault(); });
+addEventListener('drop', (e) => {
+  e.preventDefault();
+  const id = +e.dataTransfer.getData('application/x-tab');
+  if (id) {
+    const others = state.tabs.filter((t) => t.id !== id).map((t) => tabNodes.get(t.id));
+    let to = others.findIndex((n) => { if (n.hidden) return false; const b = n.getBoundingClientRect(); return state.settings.layout === 'side' ? e.clientY < b.top + b.height / 2 : e.clientX < b.left + b.width / 2; });
+    send('moveTab', { id, to: to < 0 ? others.length : to });
+  } else {
+    const url = e.dataTransfer.getData('text/uri-list').split('\n')[0].trim();
+    if (/^https?:/.test(url)) send('open', { url });
+  }
+});
+addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+send('ready');
+</script>
+</html>

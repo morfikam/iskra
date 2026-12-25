@@ -1,0 +1,59 @@
+[package]
+name = "iskra"
+version = "0.9.4"
+default-run = "iskra"
+edition = "2021"
+description = "Небольшой браузер на Rust (wry + tao)"
+
+[[bin]]
+name = "iskra"
+path = "src/main.rs"
+
+[[bin]]
+name = "iskra-bench"
+path = "src/bin/bench.rs"
+
+[build-dependencies]
+winresource = "0.1"
+
+[dependencies]
+wry = "0.58"
+tao = "0.38"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+adblock = { version = "0.14", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+dirs = "6"
+getrandom = "0.3"
+sha2 = "0.10"
+zip = { version = "4", default-features = false, features = ["deflate"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_System_Com",
+    "Win32_System_Com_Urlmon",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Performance",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

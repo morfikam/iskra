@@ -43,9 +43,11 @@ if (window.top === window) (() => {
   // если поле уже пустое (сообщение отправлено), защита снимается.
   const touched = new Set();
   let dirty = false;
+  // Ползунки, галочки и строка поиска не черновик: из-за них вкладка держала бы память вечно.
+  const draft = (el) => !(el instanceof Element) || !(el.matches('select, input:is([type=range], [type=checkbox], [type=radio], [type=color], [type=search]), [role=searchbox], [name=q], [name=query], [name=search], [name=keyword], [name=search_query]') || el.closest('[role=search]'));
   const mark = (now) => { if (now !== dirty) { dirty = now; send(now ? 'dirty' : 'clean'); } };
   window.addEventListener('input', (e) => {
-    if (!e.isTrusted) return;
+    if (!e.isTrusted || !draft(e.composedPath()[0])) return;
     if (touched.size < 50) touched.add(e.composedPath()[0]);
     mark(true);
   }, true);

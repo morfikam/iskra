@@ -1994,6 +1994,8 @@ impl App {
                     id: t.id,
                     state: if t.view.is_none() {
                         "выгружена"
+                    } else if t.dirty && !t.shown && !self.visible(t.id) {
+                        "набран текст"
                     } else if t.frozen {
                         "заморожена"
                     } else if t.call {

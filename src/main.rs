@@ -306,6 +306,8 @@ struct Tab {
     /// Просим ли у сайта тёмную тему и перекрашивает ли его движок.
     dark: (bool, bool),
     zoom: f64,
+    /// Сайт, который сейчас переводим, и сколько раз пробовали.
+    translating: Option<(String, u8)>,
     /// Эквалайзер, если его трогали.
     mix: Option<Mix>,
     /// Ручки изменились, а страница об этом ещё не знает.
@@ -1083,6 +1085,7 @@ impl App {
             asleep: false,
             dark: (false, false),
             zoom: 1.0,
+            translating: None,
             mix: None,
             mix_stale: false,
             shown: false,
@@ -2306,6 +2309,77 @@ impl App {
         }
     }
 
+    // ---------- перевод ----------
+
+    fn run_translate(&self, id: TabId, auto: bool) {
+        let to = network::language_code(&self.store.data.settings.language);
+        let script = include_str!("translate.js").replace("__TO__", to).replace("__AUTO__", if auto { "true" } else { "false" });
+        if let Some(view) = self.tabs.iter().find(|t| t.id == id).and_then(|t| t.view.as_ref()) {
+            native::run_pressed(view, &script);
+        }
+    }
+
+    /// Ответ страницы о переводе.
+    fn translation(&mut self, id: TabId, state: &str, percent: u32) {
+        let front = id == self.active;
+        let Some(tab) = self.tab_mut(id) else { return };
+        let Some((_, tries)) = &mut tab.translating else { return };
+        let text = match state {
+            "load" if percent > 0 => format!("Скачиваю словарь: {}%", percent.min(100)),
+            "load" => "Скачиваю словарь, это один раз".into(),
+            "done" => {
+                // Дальше страницы этого сайта переводятся сами.
+                *tries = 9;
+                return;
+            }
+            "again" if *tries == 0 => {
+                *tries = 1;
+                return self.run_translate(id, false);
+            }
+            "same" | "off" | "fail" => {
+                // На переведённом сайте встретилась страница на нужном языке: перевод остаётся включённым.
+                if state == "same" && *tries == 9 {
+                    return;
+                }
+                tab.translating = None;
+                match state {
+                    "same" => "Страница уже на этом языке".into(),
+                    "fail" => "Не получилось перевести".to_string(),
+                    _ => String::new(),
+                }
+            }
+            "none" | "again" => {
+                let asked = *tries != 9;
+                tab.translating = None;
+                let url = tab.url.clone();
+                if let Some(url) = network::translate(&url, &self.store.data.settings.language).filter(|_| asked) {
+                    if let Some(view) = self.tab_mut(id).and_then(|t| t.view.as_ref()) {
+                        let _ = view.load_url(&url);
+                    }
+                    "Сам перевести не могу, открываю через Google".into()
+                } else {
+                    String::new()
+                }
+            }
+            _ => return,
+        };
+        if front && !text.is_empty() {
+            self.notice(&text);
+        }
+        self.sync();
+    }
+
+    /// Новая страница того же сайта переводится сама, на другом сайте перевод выключается.
+    fn keep_translating(&mut self, id: TabId) {
+        let Some(tab) = self.tab_mut(id) else { return };
+        let Some((host, tries)) = &tab.translating else { return };
+        if *host == address::host(&tab.url) && *tries == 9 {
+            self.run_translate(id, true);
+        } else {
+            tab.translating = None;
+        }
+    }
+
     // ---------- масштаб ----------
 
     /// Ставит масштаб, с которым этот сайт смотрели в прошлый раз.
@@ -2864,7 +2938,7 @@ impl App {
                 downloads: (self.downloads.iter().filter(|d| d.state == "loading").count(), self.downloads.len()),
                 agents: network::AGENTS,
                 rules: blocker::count(),
-                translated: network::is_translated(&tab.url),
+                translated: tab.translating.is_some() || network::is_translated(&tab.url),
                 logins: (self.vault.matching(&tab.url).len(), self.vault.entries.len()),
                 restart: !self.place.private
                     && (BROWSER_ARGS.get() != Some(&browser_args(&self.store.data.settings))
@@ -2971,6 +3045,15 @@ impl App {
                     if let (true, Ok(files)) = (id == self.active && self.panel.as_deref() == Some("files"), serde_json::from_str::<PageFiles>(json)) {
                         self.call_ui("setFiles", &files);
                     }
+                } else if let Some(json) = what.strip_prefix("tr=") {
+                    #[derive(serde::Deserialize)]
+                    struct Said {
+                        state: String,
+                        percent: u32,
+                    }
+                    if let Ok(said) = serde_json::from_str::<Said>(json) {
+                        self.translation(id, &said.state, said.percent);
+                    }
                 } else if let Some(text) = what.strip_prefix("pick=") {
                     if id == AI {
                         self.notice(if text == "ok" { "Текст в чате. Проверь и отправь" } else { "Не нашёл, куда вставить текст. Возможно, нужно войти в чат" });
@@ -3044,6 +3127,7 @@ impl App {
                     self.record(id);
                     // На новой странице эквалайзер нужно поставить заново.
                     self.restore_mix(id);
+                    self.keep_translating(id);
                 }
                 self.sync();
             }
@@ -3664,12 +3748,16 @@ impl App {
                 self.sync();
             }
             UiCommand::Translate => {
-                let Some(tab) = self.current() else { return };
-                let Some(view) = &tab.view else { return };
+                let Some(tab) = self.current().filter(|t| t.view.is_some()) else { return };
                 if network::is_translated(&tab.url) {
-                    let _ = view.go_back();
-                } else if let Some(url) = network::translate(&tab.url, &self.store.data.settings.language) {
-                    let _ = view.load_url(&url);
+                    let _ = tab.view.as_ref().unwrap().go_back();
+                } else {
+                    let (id, host) = (tab.id, address::host(&tab.url));
+                    if tab.translating.is_none() {
+                        self.tab_mut(id).unwrap().translating = Some((host, 0));
+                    }
+                    self.run_translate(id, false);
+                    self.sync();
                 }
             }
             UiCommand::ImportHistory => {

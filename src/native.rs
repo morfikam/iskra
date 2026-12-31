@@ -315,6 +315,12 @@ fn protocol(page: &ICoreWebView2, method: &str, parameters: &str, done: impl FnO
     let _ = unsafe { page.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(parameters), &handler) };
 }
 
+/// Выполняет скрипт так, будто на странице только что нажали кнопку: без этого движок не даст скачать словарь перевода.
+pub fn run_pressed(view: &WebView, script: &str) {
+    let parameters = serde_json::json!({ "expression": script, "userGesture": true }).to_string();
+    protocol(view.webview(), "Runtime.evaluate", &parameters, || {});
+}
+
 /// Скачивает файл по адресу средствами самой страницы. Что делать с ответом, решает grab.rs.
 pub fn grab(view: &WebView, url: &str, from: &str, refused: impl Fn() + 'static) {
     let page = view.webview().clone();

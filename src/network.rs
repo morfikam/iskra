@@ -65,9 +65,14 @@ pub fn language(code: &str) -> &'static str {
     }
 }
 
+/// Код языка из настроек. Чужое значение в скрипт не попадёт.
+pub fn language_code(code: &str) -> &str {
+    if matches!(code, "uk" | "ru" | "en" | "pl" | "de") { code } else { "ru" }
+}
+
 pub fn translate(address: &str, language: &str) -> Option<String> {
     let url = Url::parse(address).ok().filter(|u| matches!(u.scheme(), "http" | "https"))?;
-    let language = if matches!(language, "uk" | "ru" | "en" | "pl" | "de") { language } else { "ru" };
+    let language = language_code(language);
     let target: String = url::form_urlencoded::byte_serialize(url.as_str().as_bytes()).collect();
     Some(format!("https://translate.google.com/translate?sl=auto&tl={language}&u={target}"))
 }

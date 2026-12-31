@@ -140,7 +140,7 @@ __SOUND__
     share: (mix, watch) => { shared = { iskra: 'mix', mix, watch }; for (const w of [...frames.keys()]) if (w.closed) frames.delete(w); else pass(w, shared); },
     inner: () => { const f = best() ? null : inner(); return f ? f[1] : null; },
     // Ответы на то, о чём спросил сам браузер. Команд среди них нет.
-    tell: (kind, text) => { if (['mix', 'pick', 'files'].includes(kind)) send(kind + '=' + String(text).slice(0, 200000)); },
+    tell: (kind, text) => { if (['mix', 'pick', 'files', 'tr'].includes(kind)) send(kind + '=' + String(text).slice(0, 200000)); },
     track, playing: () => !!best(), can: (action) => typeof handlers[action] === 'function',
     next: () => act('nexttrack'), back: () => act('previoustrack'),
     toggle: () => {

@@ -60,10 +60,11 @@ pub fn menu(_: &Window, items: &[MenuItem]) -> Option<u32> {
     find(items, name.trim())
 }
 /// Грубая замена: в Windows это делает движок.
-pub fn force_dark(view: &WebView, on: bool) {
-    let filter = if on { "invert(.9) hue-rotate(180deg)" } else { "" };
+pub fn force_dark(view: &WebView, _: bool, paint: bool) {
+    let filter = if paint { "invert(.9) hue-rotate(180deg)" } else { "" };
     let _ = view.evaluate_script(&format!("document.documentElement.style.filter = '{filter}'"));
 }
+pub fn on_zoom(_: &WebView, _: impl Fn(f64) + 'static) {}
 pub fn on_audio(_: &WebView, _: impl Fn(bool) + 'static) {}
 pub fn offer_passwords(_: &WebView, _: bool) {}
 /// Сборка для Linux нужна только разработчику, настоящего шифрования здесь нет.

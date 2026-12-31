@@ -154,6 +154,7 @@ enum Msg {
     Processes(Vec<Process>),
     /// Движок услышал звук на странице.
     Audio(TabId, bool),
+    Zoom(TabId, f64),
     Picked(TabId, Picked),
     Discord(discord::State),
     /// Ответ страницы Cloudflare целиком.
@@ -211,6 +212,8 @@ enum UiCommand {
     GroupSite,
     Reader,
     DarkSite,
+    /// 1 крупнее, -1 мельче, 0 вернуть 100%.
+    Zoom { step: i32 },
     Vpn,
     NetCheck,
     UpdateCheck,
@@ -300,8 +303,9 @@ struct Tab {
     frozen: bool,
     /// Выгружена, памяти не занимает.
     asleep: bool,
-    /// Затемнена ли страница.
-    dark: bool,
+    /// Просим ли у сайта тёмную тему и перекрашивает ли его движок.
+    dark: (bool, bool),
+    zoom: f64,
     /// Эквалайзер, если его трогали.
     mix: Option<Mix>,
     /// Ручки изменились, а страница об этом ещё не знает.
@@ -358,6 +362,7 @@ struct UiState<'a> {
     tabs: Vec<TabState<'a>>,
     groups: &'a [Group],
     dark: bool,
+    zoom: f64,
     active: TabId,
     back: bool,
     forward: bool,
@@ -532,6 +537,8 @@ struct App {
     minimized: bool,
     /// Полноэкранная программа и где она.
     cover: Cover,
+    /// Сайты, которые тёмные сами по себе. Движку их перекрашивать нельзя.
+    shades: std::collections::HashMap<String, bool>,
     hidden_since: Option<Instant>,
     /// Что изменилось с прошлого обновления интерфейса.
     stale: Cell<bool>,
@@ -719,6 +726,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         exit: false,
         minimized: false,
         cover: Cover::None,
+        shades: Default::default(),
         hidden_since: None,
         stale: Cell::new(true),
         stale_tabs: vec![],
@@ -801,6 +809,20 @@ static PRIVATE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 fn tunnel() -> bool {
     BROWSER_ARGS.get().is_some_and(|a| a.contains("--proxy-server="))
+}
+
+fn dark_fix(on: bool) -> String {
+    format!("(document[Symbol.for('iskra.dark')] || (() => {{}}))({on})")
+}
+
+/// Следующая ступень масштаба, те же, что в Chrome.
+fn zoom_next(now: f64, step: i32) -> f64 {
+    const STEPS: [f64; 17] = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0];
+    match step {
+        0 => 1.0,
+        s if s > 0 => STEPS.into_iter().find(|z| *z > now + 0.004).unwrap_or(5.0),
+        _ => STEPS.into_iter().rev().find(|z| *z < now - 0.004).unwrap_or(0.25),
+    }
 }
 
 /// Включены ли расширения в этом запуске.
@@ -1059,7 +1081,8 @@ impl App {
             downloads: 0,
             frozen: false,
             asleep: false,
-            dark: false,
+            dark: (false, false),
+            zoom: 1.0,
             mix: None,
             mix_stale: false,
             shown: false,
@@ -1651,6 +1674,8 @@ impl App {
                 let heard = self.proxy.clone();
                 native::on_audio(&view, move |on| drop(heard.send_event(Msg::Audio(id, on))));
                 native::offer_passwords(&view, self.store.data.settings.save_passwords && !self.place.private);
+                let zoom = self.proxy.clone();
+                native::on_zoom(&view, move |factor| drop(zoom.send_event(Msg::Zoom(id, factor))));
                 let focus = self.proxy.clone();
                 native::on_focus(&view, move || drop(focus.send_event(Msg::Key(id, "focus".into()))));
                 let picked = self.proxy.clone();
@@ -1658,6 +1683,7 @@ impl App {
                 self.open_ms = before.elapsed().as_millis() as u64;
                 let tab = &mut self.tabs[index];
                 tab.view = Some(view);
+                (tab.zoom, tab.dark) = (1.0, (false, false));
                 tab.loading = true;
                 tab.shown = true;
                 (tab.asleep, tab.frozen, tab.dirty, tab.call) = (false, false, false, false);
@@ -1708,7 +1734,7 @@ impl App {
             .with_initialization_script_for_main_only(
                 include_str!("inject.js")
                     .replace("__SOUND__", include_str!("sound.js"))
-                    .replace("__PARTS__", concat!(include_str!("youtube.js"), "\n", include_str!("hide.js"), "\n", include_str!("login.js")))
+                    .replace("__PARTS__", concat!(include_str!("youtube.js"), "\n", include_str!("hide.js"), "\n", include_str!("dark.js"), "\n", include_str!("login.js")))
                     .replace("__FILL__", if id != AI && self.store.data.settings.fill_passwords { "true" } else { "false" })
                     .replace("__ADS__", &ads)
                     .replace("__TOKEN__", &token)
@@ -2248,16 +2274,80 @@ impl App {
     }
 
     fn update_dark(&mut self, id: TabId) {
-        let Some(dark) = self.tabs.iter().find(|t| t.id == id).map(|t| self.is_dark(&t.url)) else { return };
-        if let Some(tab) = self.tab_mut(id) {
-            if let Some(view) = &tab.view {
-                // Выключенное состояние движку сообщаем, только если раньше включали.
-                if dark || tab.dark {
-                    native::force_dark(view, dark);
-                }
+        let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return };
+        let on = self.is_dark(&tab.url);
+        let paint = on && !self.shades.get(&address::host(&tab.url)).copied().unwrap_or(false);
+        let Some(tab) = self.tab_mut(id) else { return };
+        if let Some(view) = &tab.view {
+            // Выключенное состояние движку сообщаем, только если раньше включали.
+            if on || tab.dark.0 {
+                native::force_dark(view, on, paint);
             }
-            tab.dark = dark;
+            if !tab.loading {
+                let _ = view.evaluate_script(&dark_fix(paint));
+            }
         }
+        tab.dark = (on, paint);
+    }
+
+    /// Страница сообщила, тёмная ли она сама.
+    fn shade(&mut self, id: TabId, own: bool) {
+        let Some(host) = self.tabs.iter().find(|t| t.id == id).map(|t| address::host(&t.url)) else { return };
+        if self.shades.len() > 500 {
+            self.shades.clear();
+        }
+        let changed = self.shades.insert(host, own).unwrap_or(false) != own;
+        if changed {
+            self.update_dark(id);
+        }
+        // Страница только что появилась и о правках ещё не знает.
+        if let Some((view, true)) = self.tab_mut(id).and_then(|t| Some((t.view.as_ref()?, t.dark.1))) {
+            let _ = view.evaluate_script(&dark_fix(true));
+        }
+    }
+
+    // ---------- масштаб ----------
+
+    /// Ставит масштаб, с которым этот сайт смотрели в прошлый раз.
+    fn restore_zoom(&mut self, id: TabId) {
+        let Some(host) = self.tabs.iter().find(|t| t.id == id).map(|t| address::host(&t.url)) else { return };
+        let factor = self.store.data.zooms.get(&host).copied().unwrap_or(1.0);
+        let Some(tab) = self.tab_mut(id) else { return };
+        if factor != 1.0 || tab.zoom != 1.0 {
+            tab.zoom = factor;
+            if let Some(view) = &tab.view {
+                let _ = view.zoom(factor);
+            }
+        }
+    }
+
+    fn zoomed(&mut self, id: TabId, factor: f64) {
+        let factor = (factor * 100.0).round() / 100.0;
+        let Some(tab) = self.tab_mut(id).filter(|t| (t.zoom - factor).abs() > 0.004) else { return };
+        tab.zoom = factor;
+        let host = address::host(&tab.url);
+        if factor == 1.0 {
+            self.store.data.zooms.remove(&host);
+        } else if !host.is_empty() {
+            self.store.data.zooms.insert(host, factor);
+        }
+        self.store.save();
+        if id == self.active {
+            self.call_ui("showZoom", &factor);
+        }
+    }
+
+    fn zoom_step(&mut self, step: i32) {
+        let id = self.active;
+        let Some(tab) = self.current().filter(|t| t.view.is_some()) else { return };
+        let factor = zoom_next(tab.zoom, step);
+        if let Some(view) = &tab.view {
+            let _ = view.zoom(factor);
+        }
+        if factor == tab.zoom {
+            self.call_ui("showZoom", &factor);
+        }
+        self.zoomed(id, factor);
     }
 
     // ---------- блокировщик ----------
@@ -2737,6 +2827,7 @@ impl App {
                 tabs: self.tabs.iter().map(TabState::of).collect(),
                 groups: &self.store.data.groups,
                 dark: self.is_dark(&tab.url),
+                zoom: tab.zoom,
                 active: self.active,
                 back: can(WebView::can_go_back),
                 forward: can(WebView::can_go_forward),
@@ -2895,6 +2986,8 @@ impl App {
                             self.fill(login, true);
                         }
                     }
+                } else if let Some(own) = what.strip_prefix("shade") {
+                    self.shade(id, own == "1");
                 } else if what == "focus" {
                     self.focus_pane(id);
                 } else if what == "used" {
@@ -2940,6 +3033,7 @@ impl App {
                         self.drop_island(id);
                     }
                     self.update_blocking(id);
+                    self.restore_zoom(id);
                 }
                 self.update_dark(id);
                 if started && id == self.active && self.fullscreen {
@@ -3079,6 +3173,7 @@ impl App {
                 Picked::Save(url) => self.grab(id, &url),
                 Picked::Private(url) => drop(self.place.launch(self.place.id, true, &[&url])),
             },
+            Msg::Zoom(id, factor) => self.zoomed(id, factor),
             Msg::Audio(id, on) => {
                 let Some(tab) = self.tab_mut(id) else { return };
                 if on && !tab.playing {
@@ -3324,6 +3419,7 @@ impl App {
             }
             UiCommand::ClearHistory => {
                 self.store.data.history.clear();
+                self.store.data.zooms.clear();
                 self.store.save();
                 self.sync_history();
             }
@@ -3418,6 +3514,7 @@ impl App {
                 self.group_site(&host);
             }
             UiCommand::Reader => self.key("reader"),
+            UiCommand::Zoom { step } => self.zoom_step(step),
             UiCommand::DarkSite => {
                 let Some((id, host)) = self.current().map(|t| (t.id, address::host(&t.url))) else { return };
                 if host.is_empty() {
@@ -3707,6 +3804,7 @@ impl App {
                 self.layout();
                 self.sync();
             }
+            "zoom0" => self.zoom_step(0),
             "private" => drop(self.place.launch(self.place.id, true, &[])),
             "files" | "profiles" | "history" | "bookmarks" | "settings" | "tasks" | "downloads" | "logins" | "commands" => self.set_panel(Some(what.into())),
             "bookmark" => {
@@ -3737,5 +3835,16 @@ impl App {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zoom_steps() {
+        assert_eq!((zoom_next(1.0, 1), zoom_next(1.0, -1), zoom_next(1.37, 0)), (1.1, 0.9, 1.0));
+        assert_eq!((zoom_next(0.95, 1), zoom_next(5.0, 1), zoom_next(0.25, -1)), (1.0, 5.0, 0.25));
     }
 }

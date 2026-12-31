@@ -179,6 +179,8 @@ pub struct Data {
     /// Эквалайзер: общий и сайты, для которых выбран свой.
     pub own_mixes: std::collections::BTreeMap<String, Mix>,
     pub last_mix: Mix,
+    /// Масштаб сайтов, где он не 100%.
+    pub zooms: std::collections::BTreeMap<String, f64>,
 }
 
 pub struct Store {
@@ -217,7 +219,7 @@ impl Store {
     /// Настройки и закладки видны из профиля, остальное пустое.
     pub fn temporary(from: &Path) -> Self {
         let known: Data = fs::read(from.join("data.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let data = Data { settings: known.settings, bookmarks: known.bookmarks, own_mixes: known.own_mixes, last_mix: known.last_mix, ..Default::default() };
+        let data = Data { settings: known.settings, bookmarks: known.bookmarks, own_mixes: known.own_mixes, last_mix: known.last_mix, zooms: known.zooms, ..Default::default() };
         Self { data, changed: false, writer: None }
     }
 

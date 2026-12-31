@@ -21,7 +21,7 @@ if (window.top === window) (() => {
       if (e.code === 'Tab') what = e.shiftKey ? 'prev' : 'next';
       else if (e.shiftKey) what = shifted[e.code] || null;
       else if (/^Digit[1-9]$/.test(e.code)) what = 'tab' + e.code[5];
-      else what = ctrl[e.code] || null;
+      else what = /^(Digit|Numpad)0$/.test(e.code) ? 'zoom0' : ctrl[e.code] || null;
     } else if (e.altKey && !e.ctrlKey && !e.shiftKey) {
       if (e.code === 'ArrowLeft') what = 'back';
       if (e.code === 'ArrowRight') what = 'forward';

@@ -10,7 +10,7 @@ use std::{
 };
 use tao::{platform::windows::WindowExtWindows, window::Window};
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, DevToolsProtocolEventReceivedEventHandler, FocusChangedEventHandler, CallDevToolsProtocolMethodCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, BytesReceivedChangedEventHandler, DownloadStartingEventHandler, GetProcessExtendedInfosCompletedHandler,
+    AcceleratorKeyPressedEventHandler, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, DevToolsProtocolEventReceivedEventHandler, FocusChangedEventHandler, ZoomFactorChangedEventHandler, CallDevToolsProtocolMethodCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, BytesReceivedChangedEventHandler, DownloadStartingEventHandler, GetProcessExtendedInfosCompletedHandler,
     Microsoft::Web::WebView2::Win32::*, ProcessFailedEventHandler, TrySuspendCompletedHandler,
     WebResourceRequestedEventHandler,
 };
@@ -117,6 +117,8 @@ fn shortcut(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<String> {
             'K' => "ai",
             'J' => "downloads",
             'E' => "commands",
+            // Обычный ноль и ноль на цифровой клавиатуре.
+            '0' | '\u{60}' => "zoom0",
             digit @ '1'..='9' => return Some(format!("tab{digit}")),
             _ => return None,
         },
@@ -362,7 +364,21 @@ pub fn on_focus(view: &WebView, got: impl Fn() + 'static) {
     let _ = unsafe { view.controller().add_GotFocus(&handler, &mut Default::default()) };
 }
 
-/// Добавляет наши пункты в начало обычного меню страницы.
+/// Сообщает новый масштаб страницы, в том числе от Ctrl и колёсика.
+pub fn on_zoom(view: &WebView, changed: impl Fn(f64) + 'static) {
+    let controller = view.controller();
+    let handler = ZoomFactorChangedEventHandler::create(Box::new(move |controller, _| {
+        let mut factor = 1.0;
+        if let Some(controller) = controller {
+            unsafe { controller.ZoomFactor(&mut factor)? };
+            changed(factor);
+        }
+        Ok(())
+    }));
+    let _ = unsafe { controller.add_ZoomFactorChanged(&handler, &mut Default::default()) };
+}
+
+/// Добавляет наши пункты в обычное меню страницы.
 pub fn on_page_menu(view: &WebView, picked: impl Fn(Picked) + 'static) {
     let Ok(page) = view.webview().cast::<ICoreWebView2_11>() else { return };
     let Ok(environment) = view.environment().cast::<ICoreWebView2Environment9>() else { return };
@@ -418,7 +434,23 @@ pub fn on_page_menu(view: &WebView, picked: impl Fn(Picked) + 'static) {
                 ours.push(item(name, Some(Picked::Save(source)))?);
             }
             if grab::address(&link).is_some() {
-                ours.push(item("Открыть в приватном окне", Some(Picked::Private(link)))?);
+                let private = item("Открыть в приватном окне", Some(Picked::Private(link)))?;
+                // Приватное окно идёт сразу после обычного.
+                let items = args.MenuItems()?;
+                let mut count = 0;
+                items.Count(&mut count)?;
+                let mut place = None;
+                for i in 0..count {
+                    let mut name = PWSTR::null();
+                    items.GetValueAtIndex(i)?.Name(&mut name)?;
+                    if webview2_com::take_pwstr(name) == "openLinkInNewWindow" {
+                        place = Some(i + 1);
+                    }
+                }
+                match place {
+                    Some(i) => items.InsertValueAtIndex(i, &private)?,
+                    None => ours.push(private),
+                }
             }
             if !ours.is_empty() {
                 let items = args.MenuItems()?;
@@ -474,10 +506,10 @@ pub fn menu(window: &Window, items: &[MenuItem]) -> Option<u32> {
     }
 }
 
-/// Тёмный вид для светлых страниц. Цвета пересчитывает сам движок, картинки он не портит.
-pub fn force_dark(view: &WebView, on: bool) {
+/// Тёмный вид. `on` просит у сайта тёмную тему, `paint` велит движку самому пересчитать цвета светлой страницы.
+pub fn force_dark(view: &WebView, on: bool, paint: bool) {
     let scheme = if on { r#"{"features":[{"name":"prefers-color-scheme","value":"dark"}]}"# } else { r#"{"features":[]}"# };
-    let dark = if on { r#"{"enabled":true}"# } else { "{}" };
+    let dark = if paint { r#"{"enabled":true}"# } else { "{}" };
     for (method, parameters) in [("Emulation.setEmulatedMedia", scheme), ("Emulation.setAutoDarkModeOverride", dark)] {
         let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
         let _ = unsafe {

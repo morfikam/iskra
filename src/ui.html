@@ -63,6 +63,13 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #add{width:30px;height:30px;display:grid;place-items:center;flex:none}
 #where{flex:1 1 40%;min-width:200px;max-width:480px;margin-left:auto;height:32px;display:flex;align-items:center;background:var(--field);border:1px solid transparent;border-radius:calc(9px*var(--k,1))}
+#where{position:relative}
+#zoom{height:20px;padding:0 7px;margin-right:4px;font-size:11px;color:var(--hot);font-variant-numeric:tabular-nums}
+#zoombox{position:absolute;inset:0;display:flex;align-items:center;gap:2px;padding:0 4px 0 12px;background:var(--field);border-radius:inherit;visibility:hidden;opacity:0;transition:opacity .15s,visibility .15s}
+#zoombox.show{visibility:visible;opacity:1}
+#zoombox b{flex:1;font-weight:500;font-variant-numeric:tabular-nums}
+#zoombox button{height:24px;min-width:28px;font-size:15px}
+#zoombox #zoomback{padding:0 10px;margin-left:4px;font-size:12px;background:var(--hover)}
 #where:focus-within{border-color:var(--hot)}
 #address{flex:1;min-width:0;height:100%;border:0;background:none;padding:0 12px;user-select:text;outline:0}
 #login,#translate,#reader,#moon{width:25px;height:24px;display:grid;place-items:center;color:var(--dim);margin-right:2px}
@@ -312,7 +319,7 @@ tr.sys td{color:var(--dim)}
 <div id="top">
 <div class="group" id="nav"><button id="back" title="Назад (Alt+←)" aria-label="Назад"><svg viewBox="0 0 16 16"><path d="M13 8H3m4.500-4.500L3 8l4.500 4.500"/></svg></button><button id="fwd" title="Вперёд (Alt+→)" aria-label="Вперёд"><svg viewBox="0 0 16 16"><path d="M3 8h10M8.500 3.500L13 8l-4.500 4.500"/></svg></button><button id="reload" title="Обновить (Ctrl+R)" aria-label="Обновить"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.500-3.600M13 2.500v2.800h-2.800"/></svg></button></div>
 <div id="strip"><div id="tabs" role="tablist"></div><button id="add" title="Новая вкладка (Ctrl+T)" aria-label="Новая вкладка"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button></div>
-<div id="where"><input id="address" list="known" spellcheck="false" autocomplete="off" placeholder="Адрес или запрос" aria-label="Адрес или запрос"><button id="newer" hidden></button><button id="net" hidden></button><button id="login" title="Войти с сохранённым паролем" aria-label="Войти с сохранённым паролем"><svg viewBox="0 0 16 16"><circle cx="5.500" cy="8" r="3"/><path d="M8.500 8H14M12 8v2.500"/></svg></button><button id="reader" title="Режим чтения (F9)" aria-label="Режим чтения (F9)"><svg viewBox="0 0 16 16"><path d="M2.500 3.500h4a1.500 1.500 0 0 1 1.500 1.500v8a1.500 1.500 0 0 0-1.500-1.500h-4zM13.500 3.500h-4A1.500 1.500 0 0 0 8 5v8a1.500 1.500 0 0 1 1.500-1.500h4z"/></svg></button><button id="moon" title="Тёмный вид сайта" aria-label="Тёмный вид сайта"><svg viewBox="0 0 16 16"><path d="M13 9.500A5.500 5.500 0 0 1 6.500 3a5.500 5.500 0 1 0 6.500 6.500z"/></svg></button><button id="translate" title="Перевести страницу" aria-label="Перевести страницу"><svg viewBox="0 0 16 16"><path d="M2 4h7M5.500 2.500V4M8 4c-.6 2.500-2.600 4.500-5.500 5.500M3.500 6c.8 1.600 2.200 2.800 4 3.500M8 13.500l2.800-7 2.800 7M9 11.200h3.600"/></svg></button><button id="shield" title="Блокировка рекламы"><svg viewBox="0 0 16 16"><path d="M8 1.800l5 1.800v4c0 3.200-2.100 5.400-5 6.600-2.900-1.200-5-3.400-5-6.600v-4z"/></svg><span></span></button></div>
+<div id="where"><input id="address" list="known" spellcheck="false" autocomplete="off" placeholder="Адрес или запрос" aria-label="Адрес или запрос"><button id="zoom" title="Вернуть 100% (Ctrl+0)" hidden></button><button id="newer" hidden></button><button id="net" hidden></button><button id="login" title="Войти с сохранённым паролем" aria-label="Войти с сохранённым паролем"><svg viewBox="0 0 16 16"><circle cx="5.500" cy="8" r="3"/><path d="M8.500 8H14M12 8v2.500"/></svg></button><button id="reader" title="Режим чтения (F9)" aria-label="Режим чтения (F9)"><svg viewBox="0 0 16 16"><path d="M2.500 3.500h4a1.500 1.500 0 0 1 1.500 1.500v8a1.500 1.500 0 0 0-1.500-1.500h-4zM13.500 3.500h-4A1.500 1.500 0 0 0 8 5v8a1.500 1.500 0 0 1 1.500-1.500h4z"/></svg></button><button id="moon" title="Тёмный вид сайта" aria-label="Тёмный вид сайта"><svg viewBox="0 0 16 16"><path d="M13 9.500A5.500 5.500 0 0 1 6.500 3a5.500 5.500 0 1 0 6.500 6.500z"/></svg></button><button id="translate" title="Перевести страницу" aria-label="Перевести страницу"><svg viewBox="0 0 16 16"><path d="M2 4h7M5.500 2.500V4M8 4c-.6 2.500-2.600 4.500-5.500 5.500M3.500 6c.8 1.600 2.200 2.800 4 3.500M8 13.500l2.800-7 2.800 7M9 11.200h3.600"/></svg></button><button id="shield" title="Блокировка рекламы"><svg viewBox="0 0 16 16"><path d="M8 1.800l5 1.800v4c0 3.200-2.100 5.400-5 6.600-2.900-1.200-5-3.400-5-6.600v-4z"/></svg><span></span></button><div id="zoombox"><b></b><button title="Мельче (Ctrl+−)" aria-label="Мельче">−</button><button title="Крупнее (Ctrl++)" aria-label="Крупнее">+</button><button id="zoomback" title="Ctrl+0">Сбросить</button></div></div>
 <datalist id="known"></datalist>
 <div class="group" id="acts"><button class="opt" data-b="star" id="star" title="В закладки (Ctrl+D)" aria-label="В закладки"><svg viewBox="0 0 16 16"><path d="M8 2l1.800 3.800 4.200.5-3.100 2.900.8 4.100L8 11.300l-3.700 2 .8-4.100L2 6.300l4.200-.5z"/></svg></button>
 <button class="opt" data-b="bookmarks" id="b-bookmarks" title="Закладки (Ctrl+B)" aria-label="Закладки"><svg viewBox="0 0 16 16"><path d="M4 2.500h8v11L8 10.700 4 13.500z"/></svg></button>
@@ -599,6 +606,7 @@ window.render = (next) => {
   if (p === 'commands' && (!before || before.panel !== p)) { $('ask').value = ''; drawCommands(); $('ask').focus(); }
   if (p !== 'tasks') last = null;
   $('moon').hidden = $('reader').hidden = !/^https?:/.test(tab.url) || !state.page; $('moon').classList.toggle('on', state.dark); $('moon').title = state.dark ? 'Вернуть обычный вид' : 'Тёмный вид сайта';
+  drawZoom(); if (before && before.active !== state.active) $('zoombox').classList.remove('show');
   paintOwn();
   $('gear').classList.toggle('on', p === 'settings');
   if (p !== 'history' && history_.length > 300) history_ = history_.slice(-300);
@@ -627,6 +635,17 @@ window.focusAddress = () => {
   const start = state && !state.panel && !state.tabs.find((t) => t.id === state.active)?.url;
   const box = start ? $('find') : $('address'); box.focus(); box.select();
 };
+// Масштаб страницы: плашка на месте адреса, потом рядом с ним остаётся процент.
+let zoomTimer = 0;
+const drawZoom = () => { $('zoom').hidden = !state.page || Math.abs(state.zoom - 1) < .004; $('zoom').textContent = Math.round(state.zoom * 100) + '%'; };
+const zoomLater = () => { clearTimeout(zoomTimer); zoomTimer = setTimeout(() => $('zoombox').classList.remove('show'), 2500); };
+window.showZoom = (z) => {
+  state.zoom = z; drawZoom();
+  $('zoombox').firstChild.textContent = Math.round(z * 100) + ' %'; $('zoombox').classList.add('show'); zoomLater();
+};
+$('zoombox').onmouseenter = () => clearTimeout(zoomTimer); $('zoombox').onmouseleave = zoomLater;
+[...$('zoombox').children].slice(1).forEach((b, i) => { b.onclick = () => send('zoom', { step: [-1, 1, 0][i] }); });
+$('zoom').onclick = () => send('zoom', { step: 0 });
 window.setBlocked = (n) => { $('shield').lastChild.textContent = n ? (n > 99 ? '99+' : n) : ''; };
 window.notice = (text) => { $('toast').textContent = text; $('toast').classList.add('show'); clearTimeout(noteTimer); noteTimer = setTimeout(() => $('toast').classList.remove('show'), 4500); };
 
